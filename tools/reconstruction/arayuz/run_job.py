@@ -24,7 +24,7 @@ from backend.reconstruction.nose_silhouette import face_frame
 from backend.reconstruction.service import VggtOmegaService
 import make_head_viewer as viewer
 
-VERSIONS = ('v3', 'v10', 'v11')
+VERSIONS = ('v3', 'v10', 'v11', 'v12')
 
 
 def run(version, photo_dir, out_dir, result):
@@ -35,6 +35,11 @@ def run(version, photo_dir, out_dir, result):
     bundle = service.reconstruct(capture)
     images = service.last_model_images
     fused = fuse_head(bundle, images)
+    if version == "v12":
+        from backend.reconstruction.head_surface import complete_head
+
+        fused = complete_head(fused, bundle)
+        result["head_completion"] = fused.stats["head_completion"]
     transform = viewer.viewer_transform(bundle, fused.points)
     positions, colors, view_ids = fused.points, fused.colors, fused.view_ids
     vertices, mesh_colors = fused.mesh_vertices, fused.mesh_colors

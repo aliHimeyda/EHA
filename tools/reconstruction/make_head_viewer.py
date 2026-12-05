@@ -105,7 +105,7 @@ Sürükle: döndür · tekerlek: yakınlaş · sağ tık: kaydır
 <label><input id="spin" type="checkbox"> Kendi kendine dön</label>
 <div id="modes"><button data-m="points">Noktalar</button><button data-m="mesh">Yüzey</button><button data-m="shaded">Gölgeli yüzey</button></div>
 <div><button data-v="front">Ön</button><button data-v="right">Kişinin sağı</button>
-<button data-v="left">Kişinin solu</button><button data-v="top">Üst</button><button data-v="base">Alt</button>__NOSEBUTTON__</div>
+<button data-v="left">Kişinin solu</button><button data-v="top">Üst</button><button data-v="base">Alt</button>__REARBUTTON____NOSEBUTTON__</div>
 <div id="legend"></div>
 </div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js",
@@ -151,7 +151,7 @@ document.getElementById("size").oninput=e=>{pointSize=+e.target.value;mat.size=p
 document.getElementById("byview").onchange=e=>{colorAttr.array.set(e.target.checked?byView:natural);colorAttr.needsUpdate=true};
 document.getElementById("spin").onchange=e=>controls.autoRotate=e.target.checked;
 document.getElementById("legend").innerHTML=slots.map((s,i)=>`<span style="color:rgb(${palette[i%11].map(v=>v*255)})">■ ${s}</span>`).join(" ");
-const views={front:[0,0,4.2],right:[-4.2,0,0],left:[4.2,0,0],top:[0,4.2,.01],base:[0,-4.2,.01]};
+const views={front:[0,0,4.2],right:[-4.2,0,0],left:[4.2,0,0],rear:[0,0,-4.2],top:[0,4.2,.01],base:[0,-4.2,.01]};
 const nose=__NOSEFOCUS__;
 document.querySelectorAll("button[data-v]").forEach(b=>b.onclick=()=>{
   if(b.dataset.v==="nose-base" && nose){
@@ -197,8 +197,9 @@ def write_html(path: Path, rid: str, positions, colors, view_ids, slots, mesh=No
     html = (HTML.replace("__RID__", rid[:8]).replace("__VERSION__", version)
             .replace("__NOSEFOCUS__", json.dumps(nose_focus))
             .replace("__NOSEBUTTON__", '<button data-v="nose-base">Burun altı</button>' if nose_focus else "")
-            .replace("__SURFACEPOINTS__", json.dumps(version in ("v10", "v11")))
-            .replace("__VIEWCOLORLABEL__", "En yakın kaynak görünüme göre renklendir" if version in ("v10", "v11")
+            .replace("__REARBUTTON__", '<button data-v="rear">Arka</button>' if version == "v12" else "")
+            .replace("__SURFACEPOINTS__", json.dumps(version in ("v10", "v11", "v12")))
+            .replace("__VIEWCOLORLABEL__", "En yakın kaynak görünüme göre renklendir" if version in ("v10", "v11", "v12")
                      else "Görünüme göre renklendir")
             .replace("__NPOINTS__", f"{len(positions):,}").replace("__NTRI__", f"{len(mesh_f):,}")
             .replace("__MV__", base64.b64encode(np.ascontiguousarray(mesh_v, np.float32).tobytes()).decode())

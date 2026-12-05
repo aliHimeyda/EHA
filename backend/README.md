@@ -84,3 +84,5 @@ Tarayıcıda http://127.0.0.1:8770/ açılır. Ön ve iki 45° fotoğraf zorunlu
 v10 her iki yan profille burun derinliğini ayrı değerlendirir, alttan görüntüden burun deliği ayrıntısını uygular ve noktaları sonuç yüzeyinden örnekler.
 
 v11, v3 burun ucunu korur ve kemeri yalnız iki profil uyuştuğunda düzeltir. Alttan fotoğraftaki delikleri tek bir yerel doku olarak aktarır.
+
+v12, yan profilde örtülen kulak noktalarını ayıklar ve saç, arka ve alt açıklıklar için komşu yüzeye bağlı yaklaşık bir ağ oluşturur. Görülmeyen arka yüzey ve boyun, ölçülmüş anatomi değildir.
