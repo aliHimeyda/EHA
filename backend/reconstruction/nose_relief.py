@@ -48,6 +48,13 @@ def _side_weight(x: np.ndarray) -> np.ndarray:
     return _smoothstep((x + 0.12) / 0.24)
 
 
+def _bridge_shift(samples: np.ndarray, y: np.ndarray, tip_y: float) -> np.ndarray:
+    first, second = np.nan_to_num(samples)
+    common = np.where(first * second > 0, np.sign(first) * np.minimum(np.abs(first), np.abs(second)), 0)
+    delta = NS.smooth(np.clip(common * 0.75, -0.022, 0.022), 2.0)
+    return delta * _smoothstep((y - y[0]) / 0.14) * _smoothstep((tip_y - 0.10 - y) / 0.15)
+
+
 def _profile_samples(
     view: ViewObservation, categories: np.ndarray, vertices: np.ndarray, frame: NS.FaceFrame,
     ridge: np.ndarray, support: tuple[float, float], *, detail: bool = False,
@@ -129,7 +136,7 @@ def _deform(
 
 def refine_nose(
     fused: FusedHead, bundle: VggtBundle, segment_categories: Callable[[np.ndarray], np.ndarray],
-    *, detail: bool = False,
+    *, detail: bool = False, bridge_only: bool = False,
 ) -> tuple[np.ndarray, np.ndarray | None, dict]:
     frame = NS.face_frame(bundle.views[0])
     vertices = fused.mesh_vertices
@@ -156,7 +163,7 @@ def refine_nose(
         if view.slot not in SF.PROFILE_SLOTS:
             continue
         sample = _profile_samples(view, segment_categories(view.original_rgb), vertices, frame, ridge, (lo, hi),
-                                  detail=detail)
+                                  detail=detail or bridge_only)
         if sample is not None:
             observations.append(sample[0])
             side_weights.append(sample[1])
@@ -168,7 +175,12 @@ def refine_nose(
     counts = np.isfinite(samples).sum(axis=0)
     delta = np.nansum(samples, axis=0) / np.maximum(counts, 1)
     # Tek profil veya iki profilin uyuşmadığı satırlar daha az etkili olsun.
-    if detail and len(observations) == 2:
+    if bridge_only:
+        # Ucu olduğu yerde bırak. Kemer yalnız iki yan fotoğraf aynı yönde değişiklik gösteriyorsa oynar.
+        if len(observations) != 2:
+            return fused.points, vertices, {"applied": False, "reason": "Kemer için iki kullanılabilir profil gerekli"}
+        delta = _bridge_shift(samples, y, frame.tip[1] / io)
+    elif detail and len(observations) == 2:
         # Her fotoğrafın dış hattını oluşturan yüzey noktaları aynı yanal konumda değil.
         # Ortak öne/arkaya kaymaya küçük bir sağ-sol farkı ekle. Örtüşen hatlarda fark kendiliğinden söner.
         weights = np.stack(side_weights)
@@ -186,7 +198,7 @@ def refine_nose(
     if delta.ndim == 2:
         delta = np.stack([NS.smooth(side_delta, 1.6) for side_delta in delta])
         delta *= np.where(counts == 2, 1.0, 0.66)
-    else:
+    elif not bridge_only:
         delta = NS.smooth(delta, 1.6 if detail else 2.5)
     delta *= _smoothstep((y - lo) / 0.13) * _smoothstep((hi - y) / 0.15)
 

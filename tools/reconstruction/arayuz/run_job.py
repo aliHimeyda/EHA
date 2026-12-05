@@ -24,7 +24,7 @@ from backend.reconstruction.nose_silhouette import face_frame
 from backend.reconstruction.service import VggtOmegaService
 import make_head_viewer as viewer
 
-VERSIONS = ('v3', 'v10')
+VERSIONS = ('v3', 'v10', 'v11')
 
 
 def run(version, photo_dir, out_dir, result):
@@ -42,7 +42,7 @@ def run(version, photo_dir, out_dir, result):
     messages = []
     if version != "v3" and vertices is not None and len(fused.mesh_faces):
         _, vertices, relief = refine_nose(
-            fused, bundle, service._segmenter.segment_categories, detail=version == "v10",
+            fused, bundle, service._segmenter.segment_categories, detail=version == "v10", bridge_only=version != "v10",
         )
         result["nose_relief"] = relief
         if not relief["applied"]:
@@ -67,6 +67,14 @@ def run(version, photo_dir, out_dir, result):
                     vertices, mesh_colors, result["nostrils"] = shape_nostrils(
                         vertices, fused.mesh_faces, mesh_colors, *context,
                     )
+                else:
+                    from backend.reconstruction.nose_underside import blend_under_nose_texture
+
+                    mesh_colors, result["nostrils"] = blend_under_nose_texture(
+                        vertices, fused.mesh_faces, mesh_colors, *context,
+                    )
+                if not result["nostrils"]["applied"]:
+                    messages.append(result["nostrils"]["reason"])
         positions, colors, view_ids = sample_surface(
             vertices, fused.mesh_faces, mesh_colors, fused.points, fused.view_ids, max(len(fused.points), 320_000),
         )

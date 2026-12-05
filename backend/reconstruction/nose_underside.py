@@ -85,7 +85,7 @@ def _cavities(rgb, landmarks):
     return cavities, (tip, basis, (u[0, 0], v[0, 0]), (u[0, 1] - u[0, 0], v[1, 0] - v[0, 0]))
 
 
-def _register(front, front_face: FaceAnalysis, below_face: FaceAnalysis, shape, frame):
+def _register(front, front_face: FaceAnalysis, below_face: FaceAnalysis, shape, frame, *, texture=False):
     """Yüz işaretlerinden alttan kamerayı, burun işaretlerinden yerel fotoğraf hizasını kur."""
     ids = [33, 133, 362, 263, 61, 291, 0, 17, 199, 168, 205, 425, 64, 294, 1]
     front_px = apply_homogeneous(front.original_to_model_px, front_face.mesh_px[ids, :2])
@@ -125,6 +125,19 @@ def _register(front, front_face: FaceAnalysis, below_face: FaceAnalysis, shape, 
     if best is None or best[1] > 0.065 or best[2] > 0.13:
         return None
     _, rms, tip_error, k, rotation, t, location, projected = best
+    if texture:
+        # Kanatlar yerel ölçek ve konum verir. Uçtaki poz farkı deliklerin arasına makaslama olarak yansımasın.
+        if rms > 0.045 or tip_error > 0.085:
+            return None
+        a, b = uv[-2] - uv[-3], projected[1] - projected[0]
+        scale = float(np.linalg.norm(b) / max(np.linalg.norm(a), 1e-6))
+        offset = projected[:2].mean(axis=0) - uv[-3:-1].mean(axis=0)
+        width = float(np.linalg.norm(a))
+        if not 0.84 <= scale <= 1.18 or np.linalg.norm(offset) > 0.18 * width:
+            return None
+        center = uv[-3:-1].mean(axis=0)
+        warp = np.column_stack((np.eye(2) * scale, center * (1.0 - scale) + 0.7 * offset))
+        return k, rotation, t, location, warp, {"rms_io": round(rms, 4), "tip_error_io": round(tip_error, 4)}
     warp = cv2.getAffineTransform(uv[-3:].astype(np.float32), projected.astype(np.float32))
     scales = np.linalg.svd(warp[:, :2], compute_uv=False)
     if scales[0] > 1.55 or scales[-1] < 0.55 or np.linalg.det(warp[:, :2]) <= 0:
@@ -197,3 +210,67 @@ def shape_nostrils(vertices, faces, colors, front, front_face, rgb, below_face, 
     return moved.astype(vertices.dtype), shaded, {
         **report, "applied": True, "vertices_by_nostril": counts, "max_recess_io": round(float(depth.max()), 4),
     }
+
+
+def blend_under_nose_texture(vertices, faces, colors, front, front_face, rgb, below_face, frame):
+    """İki deliği ve çevresindeki teni tek fotoğraf yaması olarak, yalnız görülebilen yüzeye aktar."""
+    if front_face is None or below_face is None:
+        return colors, {"applied": False, "reason": "Alttan fotoğrafta yüz işaretleri bulunamadı"}
+    cavities, patch = _cavities(rgb, below_face.mesh_px[:, :2])
+    if len(cavities) != 2:
+        return colors, {"applied": False, "reason": "Fotoğrafta iki burun deliği doğrulanamadı"}
+    camera = _register(front, front_face, below_face, rgb.shape, frame, texture=True)
+    if camera is None:
+        return colors, {"applied": False, "reason": "Alttan fotoğrafın burun hizası kararsız"}
+    import open3d as o3d
+
+    k, rotation, t, location, warp, report = camera
+    q = (vertices.astype(np.float64) - frame.origin) / frame.interocular
+    local = q @ frame.rot.T
+    tip = frame.tip / frame.interocular
+    camera_points = q @ rotation.T + t
+    projection = camera_points @ k.T
+    uv = projection[:, :2] / projection[:, 2:3]
+    photo_uv = (uv - warp[:, 2]) @ np.linalg.inv(warp[:, :2]).T
+    patch_tip, basis, _, _ = patch
+    face_uv = (photo_uv - patch_tip) @ np.linalg.inv(basis).T
+    u, v = face_uv.T
+    width = 1.0 - _smoothstep((np.abs(u) - 0.42) / 0.10)
+    height = _smoothstep((v + 0.23) / 0.14) * (1.0 - _smoothstep((v - 0.27) / 0.14))
+    weight = width * height * (1.0 - _smoothstep((np.abs(local[:, 0] - tip[0]) - 0.32) / 0.10))
+    weight *= _smoothstep((local[:, 1] - tip[1] + 0.22) / 0.09)
+    weight *= 1.0 - _smoothstep((local[:, 1] - tip[1] - 0.17) / 0.11)
+    weight *= _smoothstep((local[:, 2] - tip[2] + 0.38) / 0.13)
+    ids = np.flatnonzero(weight > 0.002)
+    if len(ids) < 30:
+        return colors, {"applied": False, "reason": "Burun altı için yeterli ortak yüzey bulunamadı"}
+    scene = o3d.t.geometry.RaycastingScene()
+    scene.add_triangles(o3d.core.Tensor(q.astype(np.float32)), o3d.core.Tensor(faces.astype(np.uint32)))
+    centers = np.stack([warp[:, :2] @ center + warp[:, 2] for _, center, _, _ in cavities])
+    center_directions = np.c_[centers, np.ones(2)] @ np.linalg.inv(k).T @ rotation
+    directions = np.vstack([center_directions, (q[ids] - location) / camera_points[ids, 2:3]])
+    rays = np.hstack([np.broadcast_to(location, directions.shape), directions]).astype(np.float32)
+    hits = scene.cast_rays(o3d.core.Tensor(rays))["t_hit"].numpy()
+    if not np.isfinite(hits[:2]).all():
+        return colors, {"applied": False, "reason": "Burun deliği çiftinin yüzey karşılığı bulunamadı"}
+    anchors = (location + hits[:2, None] * center_directions) @ frame.rot.T
+    pair = anchors - tip
+    if not (pair[0, 0] < -0.025 and pair[1, 0] > 0.025 and abs(pair[0, 1] - pair[1, 1]) < 0.11
+            and np.all(np.abs(pair[:, 1]) < 0.19) and np.all(np.abs(pair[:, 0]) < 0.32)):
+        return colors, {"applied": False, "reason": "Delikler burun kanatlarının karşılıklı bölgelerine oturmadı"}
+    visibility_gap = np.abs(camera_points[ids, 2] - hits[2:])
+    # Ağ köşelerinde ışın sayısal olarak kenara değebilir. Arka yüzeye renk aktarılmasın.
+    weight = weight[ids] * (1.0 - _smoothstep((visibility_gap - 0.008) / 0.032))
+    xy = photo_uv[ids].astype(np.float32)
+    samples = cv2.remap(rgb, xy[:, :1], xy[:, 1:], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    samples = samples.reshape(-1, 3).astype(np.float32)
+    # Renk eşlemesini deliklerden ve modelin eski koyu çizgilerinden uzaktaki ten üzerinden yap.
+    rim = (weight > 0.20) & (v[ids] < -0.045) & (np.abs(u[ids]) < 0.37)
+    if rim.sum() < 12:
+        return colors, {"applied": False, "reason": "Yama ile yüz dokusunu eşlemek için ortak ten bulunamadı"}
+    gain = np.clip(np.median(colors[ids[rim]], axis=0) / np.maximum(np.median(samples[rim], axis=0), 1), 0.68, 1.52)
+    replacement = np.clip(samples * gain, 0, 255)
+    result = colors.copy()
+    result[ids] = np.rint(colors[ids] * (1.0 - weight[:, None]) + replacement * weight[:, None]).astype(np.uint8)
+    return result, {**report, "applied": True, "changed_vertices": int(np.any(result != colors, axis=1).sum()),
+                    "max_recess_io": 0.0}

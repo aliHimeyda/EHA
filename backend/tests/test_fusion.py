@@ -112,3 +112,15 @@ def test_surface_points_share_the_mesh_and_its_colors():
     np.testing.assert_array_equal(sampled[:, 2], 80)
     np.testing.assert_allclose(sampled[:, :2], 100 * points[:, :2], atol=0.5001)
     assert set(labels) == {0, 1, 2}
+
+
+def test_bridge_shift_respects_tip_and_requires_agreeing_profiles():
+    from backend.reconstruction.nose_relief import _bridge_shift
+
+    rows = np.linspace(-0.12, 0.7, 65)
+    first = np.full_like(rows, 0.10)
+    second = np.full_like(rows, 0.04)
+    delta = _bridge_shift(np.stack((first, second)), rows, 0.59)
+    assert delta.max() == pytest.approx(0.022)
+    np.testing.assert_array_equal(delta[rows >= 0.49], 0.0)
+    np.testing.assert_array_equal(_bridge_shift(np.stack((first, -second)), rows, 0.59), 0.0)

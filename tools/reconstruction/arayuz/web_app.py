@@ -19,7 +19,7 @@ OUT = DEV / "out" / "arayuz"
 PYTHON = Path(sys.executable)
 PORT = 8770
 SLOTS = ("front", "right_45", "left_45", "right_90", "left_90", "below")
-VERSIONS = ('v3', 'v10')
+VERSIONS = ('v3', 'v10', 'v11')
 EXT = {"image/jpeg": ".jpg", "image/png": ".png"}
 MAX_PHOTO_BYTES = 30 * 1024 * 1024
 
