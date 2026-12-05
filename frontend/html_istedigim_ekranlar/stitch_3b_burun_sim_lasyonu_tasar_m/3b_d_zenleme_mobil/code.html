@@ -1,0 +1,336 @@
+<!DOCTYPE html><html lang="tr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3B Düzenleme (Mobil) — 3B Burun Simülasyonu</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'stage-bg': '#D4D7DD',
+        'stage-surface': '#C9CDD4',
+        'success': '#146C2E',
+        'on-success': '#FFFFFF',
+        'success-container': '#E6F4EA',
+        'on-success-container': '#0D5322',
+        'light-primary': '#0041A2',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0B57D0',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#4B5D8C',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DAE2FF',
+        'light-on-secondary-container': '#1C2E5B',
+        'light-tertiary': '#802B00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A83B00',
+        'light-on-tertiary-container': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F5F6F8',
+        'light-on-background': '#191B23',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#E1E2EC',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8F9FB',
+        'light-surface-container': '#F0F2F6',
+        'light-surface-container-high': '#E7E9F0',
+        'light-surface-container-highest': '#DFE2EC',
+        'light-on-surface': '#191B23',
+        'light-surface-variant': '#E7E9F0',
+        'light-on-surface-variant': '#424654',
+        'light-outline': '#737785',
+        'light-outline-variant': '#C3C6D6',
+        'light-inverse-surface': '#2E3038',
+        'light-inverse-on-surface': '#F0F0FB',
+        'light-inverse-primary': '#B2C5FF',
+        'dark-primary': '#B2C5FF',
+        'dark-on-primary': '#002B72',
+        'dark-primary-container': '#0B57D0',
+        'dark-on-primary-container': '#CED9FF',
+        'dark-secondary': '#B3C5FB',
+        'dark-on-secondary': '#1C2E5B',
+        'dark-secondary-container': '#334573',
+        'dark-on-secondary-container': '#DAE2FF',
+        'dark-tertiary': '#FFB599',
+        'dark-on-tertiary': '#5A1C00',
+        'dark-tertiary-container': '#A83B00',
+        'dark-on-tertiary-container': '#FFCFBE',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#11131A',
+        'dark-on-background': '#E1E2EC',
+        'dark-surface': '#191B23',
+        'dark-surface-dim': '#11131A',
+        'dark-surface-bright': '#373941',
+        'dark-surface-container-lowest': '#0C0E15',
+        'dark-surface-container-low': '#191B23',
+        'dark-surface-container': '#1D1F27',
+        'dark-surface-container-high': '#282A31',
+        'dark-surface-container-highest': '#32343C',
+        'dark-on-surface': '#E1E2EC',
+        'dark-surface-variant': '#424654',
+        'dark-on-surface-variant': '#C3C6D6',
+        'dark-outline': '#8D909F',
+        'dark-outline-variant': '#424654',
+        'dark-inverse-surface': '#E1E2EC',
+        'dark-inverse-on-surface': '#2E3038',
+        'dark-inverse-primary': '#0856CF',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@500;600;700&amp;family=Instrument+Sans:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    input[type="range"].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].studio-slider::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #DFE2EC;
+    }
+    input[type="range"].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      background: #0041A2;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 1px 4px rgba(25, 27, 35, 0.3);
+      margin-top: -9px;
+    }
+  </style>
+</head>
+<body class="bg-stage-bg text-light-on-background font-body antialiased">
+  <div class="min-h-[884px] flex flex-col max-w-md mx-auto bg-stage-bg" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Kompakt Mobil Üst Çubuk -->
+    <header class="h-12 shrink-0 bg-light-surface border-b border-light-outline-variant px-3 flex items-center justify-between gap-2 z-20">
+      <a href="../mobile-upload/Mobil_Fotograf_Yukleme.html" aria-label="Fotoğraflara dön" class="w-8 h-8 rounded flex items-center justify-center text-light-on-surface hover:bg-light-surface-container">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+      </a>
+      <span class="font-headline text-title-md text-light-on-surface" data-design-text-token="title-md">3B Düzenleme</span>
+      <div class="flex items-center gap-1.5">
+        <a href="../mobile-compare/Mobil_Karsilastirma.html" class="px-2.5 py-1 rounded bg-light-surface border border-light-outline-variant font-label text-label-md text-light-on-surface">
+          <span data-design-text-token="label-md">Karşılaştır</span>
+        </a>
+        <a href="../desktop-export/Disa_Aktar_Penceresi.html" class="px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-md">
+          <span data-design-text-token="label-md">Dışa aktar</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- Üst Yarı: 3B Model Sahnesi (Görünür kalır) -->
+    <section aria-label="3B Kafa Görünümü" class="flex-1 bg-stage-bg flex flex-col justify-between p-3 min-h-[340px]">
+      <div class="flex items-center justify-between gap-2">
+        <span id="m-angle-badge" class="px-2.5 py-1 rounded bg-light-surface border border-light-outline-variant font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Sağ profil (+90°)</span>
+        <div class="flex items-center gap-1">
+          <button type="button" aria-label="Geri al" class="w-8 h-8 rounded bg-light-surface border border-light-outline-variant flex items-center justify-center text-light-on-surface-variant">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">undo</span>
+          </button>
+          <button type="button" aria-label="Tümünü sıfırla" class="w-8 h-8 rounded bg-light-surface border border-light-outline-variant flex items-center justify-center text-light-on-surface-variant">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">restart_alt</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 flex items-center justify-center py-2">
+        <img id="m-model-img" src="https://lh3.googleusercontent.com/aida/ALJJyrA-RKevHojLBP5OGoy2fbKOg3JslXEmaSfUE_E4-7a6PeB-TC9CFe_W1PKYqWLMNJ04MnwLoYhpLtza3EgYoJbhZJCVUILAAwdcFdjj4wySsHbMeDwebgdSHSYE35-Rjqw_AAH5cIiIIb3Fwh6wXd2yuGhIb5F8FPNL-e_ocUsp3XKSzTVY8tBvWtv6P03KA6lq9cCVqWWLQ3hhdx8WZWzyNinuVFDAAOIDFQEcJAi93CsCBQVzwtfatSijEEPWD2O9BaUp" alt="Sağ profil 3B kafa modeli" class="w-64 h-64 object-contain">
+      </div>
+
+      <!-- Yatay Kamera Açısı Seçici -->
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <button type="button" data-angle="front" class="m-angle-btn shrink-0 px-2.5 py-1 rounded bg-light-surface border border-light-outline-variant font-label text-label-md text-light-on-surface-variant">Ön</button>
+        <button type="button" data-angle="right45" class="m-angle-btn shrink-0 px-2.5 py-1 rounded bg-light-surface border border-light-outline-variant font-label text-label-md text-light-on-surface-variant">Sağ çapraz</button>
+        <button type="button" data-angle="right90" class="m-angle-btn shrink-0 px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-md">Sağ profil</button>
+        <button type="button" data-angle="left45" class="m-angle-btn shrink-0 px-2.5 py-1 rounded bg-light-surface border border-light-outline-variant font-label text-label-md text-light-on-surface-variant">Sol çapraz</button>
+        <button type="button" data-angle="left90" class="m-angle-btn shrink-0 px-2.5 py-1 rounded bg-light-surface border border-light-outline-variant font-label text-label-md text-light-on-surface-variant">Sol profil</button>
+        <button type="button" data-angle="bottom" class="m-angle-btn shrink-0 px-2.5 py-1 rounded bg-light-surface border border-light-outline-variant font-label text-label-md text-light-on-surface-variant">Alt</button>
+      </div>
+    </section>
+
+    <!-- Alt Açılan Panel: Tek Elle Kullanılabilir Aktif Araç ve Kaydırıcı -->
+    <section aria-label="Aktif burun aracı" class="bg-light-surface border-t border-light-outline-variant rounded-t-lg p-4 flex flex-col gap-4 z-20">
+      <!-- Araç Seçim Şeridi -->
+      <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <button type="button" data-tool="kemer" class="m-tool-pill shrink-0 px-3 py-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md">Kemer</button>
+        <button type="button" data-tool="cikiklik" class="m-tool-pill shrink-0 px-3 py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md">Uç çıkıklığı</button>
+        <button type="button" data-tool="kalkiklik" class="m-tool-pill shrink-0 px-3 py-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md">Uç kalkıklığı</button>
+        <button type="button" data-tool="uc_genislik" class="m-tool-pill shrink-0 px-3 py-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md">Uç genişliği</button>
+        <button type="button" data-tool="kanat_genislik" class="m-tool-pill shrink-0 px-3 py-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md">Kanat tabanı</button>
+        <button type="button" data-tool="sirt_genislik" class="m-tool-pill shrink-0 px-3 py-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md">Sırt genişliği</button>
+      </div>
+
+      <!-- Aktif Kaydırıcı -->
+      <div class="p-3.5 rounded-md bg-light-surface-container-low border border-light-primary">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <span id="m-tool-name" class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Burun ucu çıkıklığı</span>
+          <span id="m-tool-val" class="font-mono text-mono-md tabular-nums text-light-primary w-20 text-right" data-design-text-token="mono-md">+2,0 mm</span>
+        </div>
+        <div class="relative py-2">
+          <div id="m-zero-tick" class="absolute top-3 left-1/2 w-0.5 h-3.5 bg-light-outline -translate-x-1/2 pointer-events-none" aria-hidden="true"></div>
+          <input id="m-slider" type="range" min="-4" max="4" value="2" step="0.5" class="studio-slider relative z-10 w-full" aria-label="Burun ucu çıkıklığı">
+        </div>
+        <div class="flex items-center justify-between text-light-on-surface-variant font-mono text-mono-sm tabular-nums">
+          <span id="m-min-label">−4 mm</span>
+          <span>0</span>
+          <span id="m-max-label">+4 mm</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script data-stitch-original-script="5aa9c2d5a77713ca===../../images/head_front.jpg|||a8465f75db4953ae===../../images/head_right_45.jpg|||3396a71f320ee77d===../../images/head_right_profile_edited.jpg|||92a24b85ebc8b3dd===../../images/head_left_45.jpg|||0a3377d3dd5867da===../../images/head_left_profile.jpg|||45696c4254f81579===../../images/head_bottom.jpg">
+    (function () {
+      const TOOLS = {
+        kemer: { name: 'Burun sırtı kemeri', min: -4, max: 2, step: 0.5, unit: 'mm', val: 0, angle: 'right90', zero: '66.67%' },
+        cikiklik: { name: 'Burun ucu çıkıklığı', min: -4, max: 4, step: 0.5, unit: 'mm', val: 2, angle: 'right90', zero: '50%' },
+        kalkiklik: { name: 'Burun ucu kalkıklığı', min: -15, max: 15, step: 1, unit: 'deg', val: 0, angle: 'right90', zero: '50%' },
+        uc_genislik: { name: 'Burun ucu genişliği', min: -3, max: 1, step: 0.5, unit: 'mm', val: 0, angle: 'front', zero: '75%' },
+        kanat_genislik: { name: 'Kanat tabanı genişliği', min: -4, max: 2, step: 0.5, unit: 'mm', val: 0, angle: 'bottom', zero: '66.67%' },
+        sirt_genislik: { name: 'Burun sırtı genişliği', min: -2, max: 2, step: 0.5, unit: 'mm', val: 0, angle: 'front', zero: '50%' }
+      };
+      const ANGLES = {
+        front: { label: 'Ön (0°)', img: 'https://lh3.googleusercontent.com/aida/ALJJyrBm6pGos1ZLoQ5drpLF2j0Vuybn6sVAPb76HWGe3UYTd_8Uex5lFml1aMa0GRgUZNQW6uoLZRSrp__VZitQu1jbvquNUkRhNQ1PhfVbG4rts3y2VgcbHcoZkq4y4lulVbqXM9g3hXw4nPIsCtZ9NG0AeWNhmHriFxlF_Bh7dJozkIQ39J2KnbXFNtTOpm5CTdrtvPDSWyFFfRGwE_G1xNZ_w-JX1v8vr6cAMiOn-6uMzAV07M8' },
+        right45: { label: 'Sağ çapraz (+45°)', img: 'https://lh3.googleusercontent.com/aida/ALJJyrB3Spgg_Yt8xbTyiSc3iUUbPNE3eR9wsjZ6iXe9SzoOmTPhAEsAcsuCgiJiJ6hf6EKS2Meq4CcRFX8XadO8Ysiy64pb-jjKGl4zjWkaMeoDNUFN2_OLESR4uzB40Xx_CfWqdpc9mK2AOrX-rENtqaM_NWyBoA6iL9SCCcNGY57mZgH8epYpX8JsxhvnQGdmP3YMcbhhZ3kaik2_QznovM6FY_cZzJwnX2PQi1vc4812zFDKniyWsew' },
+        right90: { label: 'Sağ profil (+90°)', img: 'https://lh3.googleusercontent.com/aida/ALJJyrA-RKevHojLBP5OGoy2fbKOg3JslXEmaSfUE_E4-7a6PeB-TC9CFe_W1PKYqWLMNJ04MnwLoYhpLtza3EgYoJbhZJCVUILAAwdcFdjj4wySsHbMeDwebgdSHSYE35-Rjqw_AAH5cIiIIb3Fwh6wXd2yuGhIb5F8FPNL-e_ocUsp3XKSzTVY8tBvWtv6P03KA6lq9cCVqWWLQ3hhdx8WZWzyNinuVFDAAOIDFQEcJAi93CsCBQVzwtfatSijEEPWD2O9BaUp' },
+        left45: { label: 'Sol çapraz (−45°)', img: 'https://lh3.googleusercontent.com/aida/ALJJyrAjtvnpzq8wPFmeLnfSR7ZsItV5cnICP9tQPhIFeUaOeQVGepbrP2Q2jGw54Qj01tGnHwavjN5ZVwjIft1zDKvxmifgVLCcEOdgAX7OPDQluVJ29pAjNg88XSa3uf0FwNtVynLqK1oc2w2hppKh9L4UXFmm95iVxzRIiTg6EEZXp6nXoNTxg1rz2WkQHFa8iWk9WR7rYxZ6ngTNyOthG-ISs5Z1HksOw4ShEvPuXRWq9hUFKXV2' },
+        left90: { label: 'Sol profil (−90°)', img: 'https://lh3.googleusercontent.com/aida/ALJJyrAnecIsT_i4kl9t7hBG3Ri74468-8x_NSpZ-QXs8WqQAUQmhYp3uTGwNfC7A-SInNk6F7RtuNTXh88Q80dkNMS6XypPZ9CYWyDfs5awqUX_wn_y3DH1CaZWg9qInKq0RIXvSHR3xFozZ5r6Ivxz9x49FTLFYS54RPuV7d3kTvcOJP4u3LmKxWOJ3Zubl0ey_LxWoazDDyKkMYJvFnFy4Sw1F0tsmmzIQtWVtczX7f8yt0mw53dVUOVB49cJ' },
+        bottom: { label: 'Alt görünüm', img: 'https://lh3.googleusercontent.com/aida/ALJJyrBhFSOdZTu60UiW7PF6-QNz5rvczU4CA840KIdXln9R5iZaOMhRm9-ofoP_YMeQrlTB0sitg4rhRxLjwBrXIHsMZEG4_oGXy0BJlExgyDvd9QXWuPPFsCY-sK0oiCvyof5D0liKbQQ7-XNtIbsZDwx_e5cEes8LJ3QEaVJp2KwsNzltylYvQBeP_jVcYw1bdwrsP1SvrEx0_Al1mXt0mw2Kny7YIn1GoMjKYNtzYx_x44tw-P0D' }
+      };
+
+      let activeTool = 'cikiklik';
+      const slider = document.getElementById('m-slider');
+      const valEl = document.getElementById('m-tool-val');
+      const nameEl = document.getElementById('m-tool-name');
+      const minEl = document.getElementById('m-min-label');
+      const maxEl = document.getElementById('m-max-label');
+      const zeroEl = document.getElementById('m-zero-tick');
+      const modelImg = document.getElementById('m-model-img');
+      const angleBadge = document.getElementById('m-angle-badge');
+
+      function fmt(v, u) {
+        const n = parseFloat(v);
+        const s = n > 0 ? '+' : (n < 0 ? '−' : '');
+        return u === 'deg' ? s + Math.abs(n).toFixed(0) + '°' : s + Math.abs(n).toFixed(1).replace('.', ',') + ' mm';
+      }
+
+      function setAngle(k) {
+        const info = ANGLES[k];
+        if (!info) return;
+        modelImg.src = info.img;
+        angleBadge.textContent = info.label;
+        document.querySelectorAll('.m-angle-btn').forEach(b => {
+          b.className = b.dataset.angle === k
+            ? 'm-angle-btn shrink-0 px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-label text-label-md'
+            : 'm-angle-btn shrink-0 px-2.5 py-1 rounded bg-light-surface border border-light-outline-variant font-label text-label-md text-light-on-surface-variant';
+        });
+      }
+
+      document.querySelectorAll('.m-tool-pill').forEach(pill => {
+        pill.addEventListener('click', () => {
+          activeTool = pill.dataset.tool;
+          const t = TOOLS[activeTool];
+          nameEl.textContent = t.name;
+          slider.min = t.min;
+          slider.max = t.max;
+          slider.step = t.step;
+          slider.value = t.val;
+          minEl.textContent = (t.min < 0 ? '−' + Math.abs(t.min) : t.min) + (t.unit === 'deg' ? '°' : ' mm');
+          maxEl.textContent = '+' + t.max + (t.unit === 'deg' ? '°' : ' mm');
+          zeroEl.style.left = t.zero;
+          valEl.textContent = fmt(t.val, t.unit);
+          setAngle(t.angle);
+          document.querySelectorAll('.m-tool-pill').forEach(p => {
+            p.className = p === pill
+              ? 'm-tool-pill shrink-0 px-3 py-1.5 rounded-full bg-light-primary text-light-on-primary font-label text-label-md'
+              : 'm-tool-pill shrink-0 px-3 py-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md';
+          });
+        });
+      });
+
+      document.querySelectorAll('.m-angle-btn').forEach(b => {
+        b.addEventListener('click', () => setAngle(b.dataset.angle));
+      });
+
+      slider.addEventListener('input', () => {
+        const t = TOOLS[activeTool];
+        t.val = parseFloat(slider.value);
+        valEl.textContent = fmt(t.val, t.unit);
+      });
+    })();
+  </script>
+
+
+</body></html>

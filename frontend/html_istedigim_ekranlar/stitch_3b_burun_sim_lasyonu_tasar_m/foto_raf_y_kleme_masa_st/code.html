@@ -1,0 +1,413 @@
+<!DOCTYPE html><html lang="tr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fotoğraf Yükleme — 3B Burun Simülasyonu</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'stage-bg': '#D4D7DD',
+        'stage-surface': '#C9CDD4',
+        'success': '#146C2E',
+        'on-success': '#FFFFFF',
+        'success-container': '#E6F4EA',
+        'on-success-container': '#0D5322',
+        'light-primary': '#0041A2',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0B57D0',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#4B5D8C',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#DAE2FF',
+        'light-on-secondary-container': '#1C2E5B',
+        'light-tertiary': '#802B00',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#A83B00',
+        'light-on-tertiary-container': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F5F6F8',
+        'light-on-background': '#191B23',
+        'light-surface': '#FFFFFF',
+        'light-surface-dim': '#E1E2EC',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F8F9FB',
+        'light-surface-container': '#F0F2F6',
+        'light-surface-container-high': '#E7E9F0',
+        'light-surface-container-highest': '#DFE2EC',
+        'light-on-surface': '#191B23',
+        'light-surface-variant': '#E7E9F0',
+        'light-on-surface-variant': '#424654',
+        'light-outline': '#737785',
+        'light-outline-variant': '#C3C6D6',
+        'light-inverse-surface': '#2E3038',
+        'light-inverse-on-surface': '#F0F0FB',
+        'light-inverse-primary': '#B2C5FF',
+        'dark-primary': '#B2C5FF',
+        'dark-on-primary': '#002B72',
+        'dark-primary-container': '#0B57D0',
+        'dark-on-primary-container': '#CED9FF',
+        'dark-secondary': '#B3C5FB',
+        'dark-on-secondary': '#1C2E5B',
+        'dark-secondary-container': '#334573',
+        'dark-on-secondary-container': '#DAE2FF',
+        'dark-tertiary': '#FFB599',
+        'dark-on-tertiary': '#5A1C00',
+        'dark-tertiary-container': '#A83B00',
+        'dark-on-tertiary-container': '#FFCFBE',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#11131A',
+        'dark-on-background': '#E1E2EC',
+        'dark-surface': '#191B23',
+        'dark-surface-dim': '#11131A',
+        'dark-surface-bright': '#373941',
+        'dark-surface-container-lowest': '#0C0E15',
+        'dark-surface-container-low': '#191B23',
+        'dark-surface-container': '#1D1F27',
+        'dark-surface-container-high': '#282A31',
+        'dark-surface-container-highest': '#32343C',
+        'dark-on-surface': '#E1E2EC',
+        'dark-surface-variant': '#424654',
+        'dark-on-surface-variant': '#C3C6D6',
+        'dark-outline': '#8D909F',
+        'dark-outline-variant': '#424654',
+        'dark-inverse-surface': '#E1E2EC',
+        'dark-inverse-on-surface': '#2E3038',
+        'dark-inverse-primary': '#0856CF',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@500;600;700&amp;family=Instrument+Sans:wght@400;500;600;700&amp;family=Spline+Sans+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-background text-light-on-background font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Üst Araç Çubuğu -->
+    <header class="h-14 shrink-0 bg-light-surface border-b border-light-outline-variant px-4 lg:px-6 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-6">
+        <a href="Fotograf_Yukleme.html" class="flex items-center gap-2.5 text-light-on-surface">
+          <span class="w-8 h-8 rounded bg-light-primary text-light-on-primary flex items-center justify-center">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">view_in_ar</span>
+          </span>
+          <span class="font-headline text-title-md text-light-on-surface" data-design-text-token="title-md">3B Burun Simülasyonu</span>
+        </a>
+
+        <nav aria-label="Çalışma adımları" class="hidden md:flex items-center gap-1 text-label-md">
+          <span class="px-2.5 py-1 rounded bg-light-secondary-container text-light-on-secondary-container font-label text-label-md" data-design-text-token="label-md">1. Fotoğraflar</span>
+          <span class="material-symbols-outlined text-body-sm text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+          <a href="../desktop-editor/3B_Duzenleme_Ekrani.html" class="px-2.5 py-1 rounded text-light-on-surface-variant hover:bg-light-surface-container transition-colors duration-state-change">
+            <span data-design-text-token="label-md">2. 3B Düzenleme</span>
+          </a>
+          <span class="material-symbols-outlined text-body-sm text-light-on-surface-variant" aria-hidden="true">chevron_right</span>
+          <a href="../desktop-compare/Oncesi_Sonrasi_Karsilastirma.html" class="px-2.5 py-1 rounded text-light-on-surface-variant hover:bg-light-surface-container transition-colors duration-state-change">
+            <span data-design-text-token="label-md">3. Karşılaştırma</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="btn-load-demo" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-light-surface text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-title-md text-light-primary" aria-hidden="true">auto_fix_high</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Örnek fotoğrafları doldur</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Ana İçerik -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-6 py-8 flex flex-col gap-6">
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <h1 class="font-display text-display-md text-light-on-surface" data-design-text-token="display-md">Üç açıdan fotoğraf yükleyin</h1>
+          <p class="font-body text-body-md text-light-on-surface-variant mt-1 max-w-prose" data-design-text-token="body-md">
+            Aynı kişinin eşit ışıkta, gözlüksüz ve saçları yüzünden uzak çekilmiş üç fotoğrafı ile dokulu 3B kafa modeli oluşturulur.
+          </p>
+        </div>
+        <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-light-surface border border-light-outline-variant shrink-0">
+          <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">schedule</span>
+          <span id="upload-progress-text" class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">2 / 3 zorunlu fotoğraf hazır</span>
+        </div>
+      </div>
+
+      <!-- 3 Zorunlu Fotoğraf Kartı -->
+      <section aria-label="Zorunlu fotoğraflar" class="grid grid-cols-1 md:grid-cols-3 gap-5">
+
+        <!-- Kart 1: Ön (Yüklü) -->
+        <article id="card-front" data-slot="front" data-state="uploaded" class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3">
+          <header class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Ön</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Zorunlu · Yüz kameraya dönük (0°)</p>
+            </div>
+            <span class="slot-badge px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-md" data-design-text-token="label-md">Hazır</span>
+          </header>
+
+          <div class="slot-preview relative aspect-[3/4] rounded bg-light-surface-container-low border border-light-outline-variant overflow-hidden flex items-center justify-center">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrA7UD1mgOgU2lmqXKdCZplFiXn-TDZdHtMb-9uXiu47r-Y8TpQs6s42Dlzi_HNfLycFEwpjyzP3_-KtaryxIQQ7nKStmCxm88D85Y_hrNj5dtmw_icbmGZStZdAo9uiHsjRU1O0Yvztqaa0pg2exX_sxNj-nQmoHjV2b165HK7cW4vLSjFqfWPJhZRi3vY0mLtmMgDhpDYJydtIAXg5VA_m446DQccEWD9LqrvDb91-LeHcmB3W" alt="Ön açı fotoğraf önizlemesi" class="w-full h-full object-cover">
+          </div>
+
+          <footer class="flex items-center justify-between gap-2 pt-1">
+            <button type="button" class="btn-replace flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-light-surface text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">swap_horiz</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">Değiştir</span>
+            </button>
+            <button type="button" aria-label="Ön fotoğrafı kaldır" class="btn-clear w-9 h-9 rounded bg-light-surface text-light-on-surface-variant border border-light-outline-variant hover:bg-light-surface-container-low flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">delete</span>
+            </button>
+          </footer>
+        </article>
+
+        <!-- Kart 2: Sağ çapraz (~45°) — Hata Örneği Gösterimi + Tek Tıkla Düzeltme -->
+        <article id="card-right45" data-slot="right45" data-state="error" class="bg-light-surface border border-light-error rounded-md p-4 flex flex-col gap-3">
+          <header class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Sağ çapraz (~45°)</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Zorunlu · Baş sağa ~45° dönük</p>
+            </div>
+            <span class="slot-badge px-2 py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-md" data-design-text-token="label-md">Poz hatası</span>
+          </header>
+
+          <div class="slot-preview relative aspect-[3/4] rounded bg-light-surface-container-low border border-dashed border-light-error overflow-hidden flex flex-col items-center justify-center p-4 text-center gap-3">
+            <!-- Sade poz çizimi SVG -->
+            <svg viewBox="0 0 120 140" class="w-24 h-28 text-light-on-surface-variant" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <ellipse cx="62" cy="64" rx="30" ry="40"></ellipse>
+              <path d="M74 52 L88 68 L74 74" stroke-linecap="round" stroke-linejoin="round"></path>
+              <circle cx="72" cy="54" r="2.5" fill="currentColor"></circle>
+              <path d="M40 124 C40 106, 84 106, 84 124" stroke-linecap="round"></path>
+              <path d="M94 36 L108 36 M103 31 L108 36 L103 41" stroke="#0041A2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+            <div class="w-full p-2.5 rounded bg-light-error-container text-light-on-error-container text-left flex items-start gap-2">
+              <span class="material-symbols-outlined text-title-md shrink-0 mt-0.5" aria-hidden="true">error</span>
+              <p class="font-body text-body-sm" data-design-text-token="body-sm">Sağ çapraz fotoğraf önden çekilmiş görünüyor.</p>
+            </div>
+          </div>
+
+          <footer class="flex items-center justify-between gap-2 pt-1">
+            <button type="button" class="btn-replace flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">upload</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">Doğru fotoğrafı seç</span>
+            </button>
+          </footer>
+        </article>
+
+        <!-- Kart 3: Sol çapraz (~45°) (Yüklü) -->
+        <article id="card-left45" data-slot="left45" data-state="uploaded" class="bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3">
+          <header class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">Sol çapraz (~45°)</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Zorunlu · Baş sola ~45° dönük</p>
+            </div>
+            <span class="slot-badge px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-md" data-design-text-token="label-md">Hazır</span>
+          </header>
+
+          <div class="slot-preview relative aspect-[3/4] rounded bg-light-surface-container-low border border-light-outline-variant overflow-hidden flex items-center justify-center">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrC7bsgvpMrpW_Qc3A7SKUw-2Vuz3BoDlY8ZhqkrtzvtAW7NgAq70-L5p7C8XPFRunSIxDccwLYp8Qhfot-XebmYTGs1feLJsgSkK-jKX6kbVAVQhXSY1PRoe3qXNtkXekbqWHzW3dAysKuZ7QNNwEdGc6eK-KoHsbFp2ki4GqE_vPQdhRLBMBt14eMig08ClE3r5iGADAMul8xhYM2OjKBOVy2hUjor1oYuDneykjyfye7HsxjHanVw" alt="Sol çapraz fotoğraf önizlemesi" class="w-full h-full object-cover">
+          </div>
+
+          <footer class="flex items-center justify-between gap-2 pt-1">
+            <button type="button" class="btn-replace flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-light-surface text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">swap_horiz</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">Değiştir</span>
+            </button>
+            <button type="button" aria-label="Sol çapraz fotoğrafı kaldır" class="btn-clear w-9 h-9 rounded bg-light-surface text-light-on-surface-variant border border-light-outline-variant hover:bg-light-surface-container-low flex items-center justify-center">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">delete</span>
+            </button>
+          </footer>
+        </article>
+
+      </section>
+
+      <!-- İsteğe Bağlı Ek Kayıtlar (Açılır Alan) -->
+      <details class="bg-light-surface border border-light-outline-variant rounded-md">
+        <summary class="px-5 py-3.5 cursor-pointer flex items-center justify-between gap-4 select-none">
+          <div class="flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">add_a_photo</span>
+            <span class="font-title text-title-md text-light-on-surface" data-design-text-token="title-md">İsteğe bağlı ek açılar ve kısa video</span>
+            <span class="px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md" data-design-text-token="label-md">İsteğe bağlı</span>
+          </div>
+          <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">expand_more</span>
+        </summary>
+        <div class="px-5 pb-5 pt-2 border-t border-light-outline-variant grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="p-3.5 rounded border border-dashed border-light-outline-variant bg-light-surface-container-low flex items-center justify-between gap-3">
+            <div>
+              <p class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Sağ profil (+90°)</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Burun profilini netleştirir</p>
+            </div>
+            <button type="button" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container">Seç</button>
+          </div>
+          <div class="p-3.5 rounded border border-dashed border-light-outline-variant bg-light-surface-container-low flex items-center justify-between gap-3">
+            <div>
+              <p class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Sol profil (−90°)</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Burun profilini netleştirir</p>
+            </div>
+            <button type="button" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container">Seç</button>
+          </div>
+          <div class="p-3.5 rounded border border-dashed border-light-outline-variant bg-light-surface-container-low flex items-center justify-between gap-3">
+            <div>
+              <p class="font-label text-label-lg text-light-on-surface" data-design-text-token="label-lg">Kısa video (5–10 sn)</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Sağdan sola yavaş dönüş</p>
+            </div>
+            <button type="button" class="px-3 py-1.5 rounded bg-light-surface border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container">Seç</button>
+          </div>
+        </div>
+      </details>
+
+      <!-- Alt Eylem Çubuğu -->
+      <div class="flex items-center justify-between gap-4 pt-2 border-t border-light-outline-variant">
+        <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">
+          Üç zorunlu fotoğraf tamamlandığında 3B model oluşturma eylemi etkinleşir.
+        </p>
+        <a id="btn-create-model" href="../desktop-processing/Model_Hazirlaniyor.html" aria-disabled="true" class="pointer-events-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-light-surface-container-highest text-light-on-surface-variant border border-light-outline-variant transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">3d_rotation</span>
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">3B modeli oluştur</span>
+        </a>
+      </div>
+    </main>
+  </div>
+
+  <script data-stitch-original-script="518e3df856e2efc9===../../images/photo_front.jpg|||4baf7f0088cc15fc===../../images/photo_right_45.jpg|||b32f68b4e212a661===../../images/photo_left_45.jpg">
+    (function () {
+      const PHOTOS = {
+        front: 'https://lh3.googleusercontent.com/aida/ALJJyrA7UD1mgOgU2lmqXKdCZplFiXn-TDZdHtMb-9uXiu47r-Y8TpQs6s42Dlzi_HNfLycFEwpjyzP3_-KtaryxIQQ7nKStmCxm88D85Y_hrNj5dtmw_icbmGZStZdAo9uiHsjRU1O0Yvztqaa0pg2exX_sxNj-nQmoHjV2b165HK7cW4vLSjFqfWPJhZRi3vY0mLtmMgDhpDYJydtIAXg5VA_m446DQccEWD9LqrvDb91-LeHcmB3W',
+        right45: 'https://lh3.googleusercontent.com/aida/ALJJyrAucRSsIwFmR8ybYIw8VQ2M1MQPwKfNnni_aTGzB6FoD0vjx6yKw2uFSwwba0WxdA2LD-T0okOvxXRCBJ0eHAsYN1-tjTGxokrF215nmsvqStjiMNWl7rmnXwYby68e9dabvELezttquyS2Lrxa0yHwGI--iJOtgNJgNH9wA8aiBrSzjOUW3nzNhFyjMkgxz6QCjPSdZERRmVJimoNsVreS_mr6w0rpz6y-rtXNQSUq1K_MGaTziEUV',
+        left45: 'https://lh3.googleusercontent.com/aida/ALJJyrC7bsgvpMrpW_Qc3A7SKUw-2Vuz3BoDlY8ZhqkrtzvtAW7NgAq70-L5p7C8XPFRunSIxDccwLYp8Qhfot-XebmYTGs1feLJsgSkK-jKX6kbVAVQhXSY1PRoe3qXNtkXekbqWHzW3dAysKuZ7QNNwEdGc6eK-KoHsbFp2ki4GqE_vPQdhRLBMBt14eMig08ClE3r5iGADAMul8xhYM2OjKBOVy2hUjor1oYuDneykjyfye7HsxjHanVw'
+      };
+
+      const btnCreate = document.getElementById('btn-create-model');
+      const progressText = document.getElementById('upload-progress-text');
+
+      function updateCreateButton() {
+        const uploadedCount = document.querySelectorAll('article[data-state="uploaded"]').length;
+        progressText.textContent = uploadedCount + ' / 3 zorunlu fotoğraf hazır';
+        if (uploadedCount === 3) {
+          btnCreate.setAttribute('aria-disabled', 'false');
+          btnCreate.className = 'inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change';
+        } else {
+          btnCreate.setAttribute('aria-disabled', 'true');
+          btnCreate.className = 'pointer-events-none shrink-0 inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded bg-light-surface-container-highest text-light-on-surface-variant border border-light-outline-variant transition-colors duration-state-change';
+        }
+      }
+
+      function setSlotUploaded(slot) {
+        const card = document.getElementById('card-' + slot);
+        card.dataset.state = 'uploaded';
+        card.className = 'bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3';
+        const badge = card.querySelector('.slot-badge');
+        badge.textContent = 'Hazır';
+        badge.className = 'slot-badge px-2 py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-md';
+        const preview = card.querySelector('.slot-preview');
+        preview.className = 'slot-preview relative aspect-[3/4] rounded bg-light-surface-container-low border border-light-outline-variant overflow-hidden flex items-center justify-center';
+        preview.innerHTML = `<img src="${PHOTOS[slot]}" alt="Yüklenen fotoğraf önizlemesi" class="w-full h-full object-cover">`;
+        const replaceBtn = card.querySelector('.btn-replace');
+        replaceBtn.className = 'btn-replace flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-light-surface text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change';
+        replaceBtn.innerHTML = '<span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">swap_horiz</span><span class="font-label text-label-md" data-design-text-token="label-md">Değiştir</span>';
+        updateCreateButton();
+      }
+
+      function setSlotEmpty(slot) {
+        const card = document.getElementById('card-' + slot);
+        card.dataset.state = 'empty';
+        card.className = 'bg-light-surface border border-light-outline-variant rounded-md p-4 flex flex-col gap-3';
+        const badge = card.querySelector('.slot-badge');
+        badge.textContent = 'Bekleniyor';
+        badge.className = 'slot-badge px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-md';
+        const preview = card.querySelector('.slot-preview');
+        preview.className = 'slot-preview relative aspect-[3/4] rounded bg-light-surface-container-low border border-dashed border-light-outline-variant overflow-hidden flex flex-col items-center justify-center p-4 text-center gap-3';
+        preview.innerHTML = `<svg viewBox="0 0 120 140" class="w-24 h-28 text-light-on-surface-variant" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><ellipse cx="60" cy="64" rx="30" ry="40" /><path d="M60 52 L60 72 M54 72 L66 72" stroke-linecap="round" /><circle cx="48" cy="54" r="2" fill="currentColor" /><circle cx="72" cy="54" r="2" fill="currentColor" /><path d="M38 124 C38 106, 82 106, 82 124" stroke-linecap="round" /></svg><p class="font-body text-body-sm text-light-on-surface-variant">Galeriden fotoğraf seçin</p>`;
+        updateCreateButton();
+      }
+
+      document.querySelectorAll('.btn-replace').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const card = btn.closest('article');
+          setSlotUploaded(card.dataset.slot);
+        });
+      });
+
+      document.querySelectorAll('.btn-clear').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const card = btn.closest('article');
+          setSlotEmpty(card.dataset.slot);
+        });
+      });
+
+      document.getElementById('btn-load-demo').addEventListener('click', () => {
+        setSlotUploaded('front');
+        setSlotUploaded('right45');
+        setSlotUploaded('left45');
+      });
+
+      updateCreateButton();
+    })();
+  </script>
+
+
+</body></html>
