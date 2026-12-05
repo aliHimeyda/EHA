@@ -12,21 +12,30 @@ import {
   type InterleavedBufferAttribute,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type { HeadGeometryInput, NoseEditor, NoseEditorMetadata, NoseParameters } from '@/contracts';
+import type { HeadGeometryInput, NoseEditorMetadata, NoseParameters, NoseToolId } from '@/contracts';
 import { config } from '@/config';
 import { AppError } from '@/core/errors';
 import { errorManager } from '@/core/errorManager';
 import {
   applyNoseParameters,
+  BUNDLED_NOSE_RIG,
   createNoseEditor,
-  createPlaceholderRig,
   fetchNoseRig,
   ZERO_PARAMETERS,
+  type NoseEditor,
+  type NoseRig,
 } from '@/nose';
 import type { ReconstructionResponse } from '@/services/api/reconstructionApi';
 
 export type InstanceKind = 'original' | 'edited';
 type GeometryListener = () => void;
+
+/** Düzenlenen yüzeyin GPU tamponları (vurgulama katmanı canlı konumları buradan okur). */
+export interface EditedSurface {
+  position: BufferAttribute;
+  normal: BufferAttribute;
+  index: BufferAttribute;
+}
 
 /**
  * Bir kişiye ait yüklenmiş dokulu kafa.
@@ -45,13 +54,13 @@ export class HeadModelSession {
     readonly reconstructionId: string,
     readonly metadata: NoseEditorMetadata,
     readonly glbBytes: ArrayBuffer,
-    readonly source: ReconstructionResponse['source'],
     readonly placeholderRig: boolean,
     private readonly scene: Object3D,
     private readonly originalGeometry: BufferGeometry,
     private readonly editedGeometry: BufferGeometry,
-    private readonly renderToTemplate: Uint32Array,
     private readonly editor: NoseEditor,
+    /** Her aracın render köşesi başına etki ağırlığı (0–1), rig bölgelerinden. */
+    readonly toolWeights: Readonly<Record<NoseToolId, Float32Array>>,
   ) {
     this.bounds = new Box3().setFromBufferAttribute(originalGeometry.getAttribute('position') as BufferAttribute)
       .getBoundingSphere(new Sphere());
@@ -66,7 +75,7 @@ export class HeadModelSession {
     }
 
     const metadata = readMetadata(head);
-    if (result.source === 'api' && metadata.reconstruction_id.toLowerCase() !== result.reconstructionId) {
+    if (metadata.reconstruction_id.toLowerCase() !== result.reconstructionId) {
       throw new AppError({
         code: 'MODEL_LOAD_FAILED',
         message: 'GLB kimliği ile X-Reconstruction-Id başlığı eşleşmiyor.',
@@ -76,7 +85,8 @@ export class HeadModelSession {
     warnIfTransformed(head);
 
     const input = extractGeometryInput(head.geometry, metadata);
-    const { rig, placeholder } = await loadRig(metadata);
+    const rig = await loadRig();
+    const toolWeights = renderWeights(rig, input.renderToTemplate);
 
     let editor: NoseEditor;
     try {
@@ -95,28 +105,35 @@ export class HeadModelSession {
     const uvArray = uv ? flattenAttribute(uv) : null;
     const originalGeometry = buildGeometry(input.basePositions, uvArray, input.triangleIndices);
     const editedGeometry = buildGeometry(new Float32Array(input.basePositions), uvArray, input.triangleIndices);
-    const templateCount = metadata.template_vertex_count;
-    computeSeamAwareNormals(originalGeometry, input.renderToTemplate, templateCount);
-    computeSeamAwareNormals(editedGeometry, input.renderToTemplate, templateCount);
+    // Öncesi ve sonrası aynı (dikişte kesintisiz) normal hesabıyla gölgelenir; sıfırda fark görünmez.
+    writeNormals(editor, originalGeometry, input.basePositions);
+    writeNormals(editor, editedGeometry, input.basePositions);
 
     tuneMaterials(gltfScene);
     const previousGeometry = head.geometry;
     head.geometry = originalGeometry;
     previousGeometry.dispose();
 
-    const reconstructionId = result.source === 'api' ? result.reconstructionId : metadata.reconstruction_id.toLowerCase();
     return new HeadModelSession(
-      reconstructionId,
+      result.reconstructionId,
       metadata,
       result.originalGlb,
-      result.source,
-      placeholder,
+      false,
       gltfScene,
       originalGeometry,
       editedGeometry,
-      input.renderToTemplate,
       editor,
+      toolWeights,
     );
+  }
+
+  get editedSurface(): EditedSurface {
+    const geometry = this.editedGeometry;
+    return {
+      position: geometry.getAttribute('position') as BufferAttribute,
+      normal: geometry.getAttribute('normal') as BufferAttribute,
+      index: geometry.index!,
+    };
   }
 
   /** Sahneye eklenecek bağımsız kopya. Geometri ve malzemeler paylaşılır (bellek bir kez). */
@@ -148,7 +165,7 @@ export class HeadModelSession {
       const position = this.editedGeometry.getAttribute('position') as BufferAttribute;
       (position.array as Float32Array).set(output);
       position.needsUpdate = true;
-      computeSeamAwareNormals(this.editedGeometry, this.renderToTemplate, this.metadata.template_vertex_count);
+      writeNormals(this.editor, this.editedGeometry, output);
       this.editedGeometry.computeBoundingSphere();
       this.editedGeometry.computeBoundingBox();
       for (const listener of [...this.listeners]) listener();
@@ -275,38 +292,10 @@ function buildGeometry(positions: Float32Array, uv: Float32Array | null, index: 
   return geometry;
 }
 
-const normalScratch = new Map<number, Float32Array>();
-
-/**
- * Normalleri hesaplar ve aynı şablon köşesine ait render köşelerinde (UV dikişi) ortalar.
- * Böylece dikişte ışık kırığı oluşmaz ve öncesi/sonrası aynı yöntemle gölgelenir.
- */
-function computeSeamAwareNormals(geometry: BufferGeometry, renderToTemplate: Uint32Array, templateCount: number): void {
-  geometry.computeVertexNormals();
+/** Burun modülünün dikiş duyarlı normallerini geometrinin normal tamponuna yazar. */
+function writeNormals(editor: NoseEditor, geometry: BufferGeometry, positions: Float32Array): void {
   const normal = geometry.getAttribute('normal') as BufferAttribute;
-  const n = normal.array as Float32Array;
-  let accumulator = normalScratch.get(templateCount);
-  if (!accumulator) {
-    accumulator = new Float32Array(templateCount * 3);
-    normalScratch.set(templateCount, accumulator);
-  }
-  accumulator.fill(0);
-  for (let i = 0; i < renderToTemplate.length; i++) {
-    const t = renderToTemplate[i]! * 3;
-    accumulator[t] += n[i * 3]!;
-    accumulator[t + 1] += n[i * 3 + 1]!;
-    accumulator[t + 2] += n[i * 3 + 2]!;
-  }
-  for (let i = 0; i < renderToTemplate.length; i++) {
-    const t = renderToTemplate[i]! * 3;
-    const x = accumulator[t]!;
-    const y = accumulator[t + 1]!;
-    const z = accumulator[t + 2]!;
-    const length = Math.hypot(x, y, z) || 1;
-    n[i * 3] = x / length;
-    n[i * 3 + 1] = y / length;
-    n[i * 3 + 2] = z / length;
-  }
+  editor.computeNormals(positions, normal.array as Float32Array);
   normal.needsUpdate = true;
 }
 
@@ -332,15 +321,30 @@ function warnIfTransformed(head: Object3D): void {
   if (!isIdentity) console.warn('Sözleşme: Head ve atalarının dönüşümü birim olmalı. GLB bu kurala uymuyor.');
 }
 
-async function loadRig(metadata: NoseEditorMetadata) {
-  const rig = await fetchNoseRig(config.noseRigUrl);
-  if (rig) return { rig, placeholder: false };
-  if (!config.isDev) {
-    throw new AppError({
-      code: 'EDITOR_INIT_FAILED',
-      message: `Burun rig dosyası bulunamadı (${config.noseRigUrl}).`,
+/** Rig bölgelerindeki (şablon köşesi) ağırlıkları render köşelerine taşır; dikiş kopyaları aynı değeri alır. */
+function renderWeights(rig: NoseRig, renderToTemplate: Uint32Array): Record<NoseToolId, Float32Array> {
+  const out = {} as Record<NoseToolId, Float32Array>;
+  for (const tool of Object.keys(rig.regions) as NoseToolId[]) {
+    const region = rig.regions[tool];
+    const template = new Float32Array(rig.template_vertex_count);
+    region.vertex_ids.forEach((id, k) => {
+      if (id < template.length) template[id] = region.weights[k] ?? 0;
     });
+    const weights = new Float32Array(renderToTemplate.length);
+    for (let i = 0; i < weights.length; i++) weights[i] = template[renderToTemplate[i]!] ?? 0;
+    out[tool] = weights;
   }
-  errorManager.warn('Burun rig dosyası henüz yok; araçlar geometriyi değiştirmeyecek (geliştirme modu).');
-  return { rig: createPlaceholderRig(metadata), placeholder: true };
+  return out;
+}
+
+/**
+ * Rig nose-editor paketiyle birlikte gelir. VITE_NOSE_RIG_URL verilmişse önce o dosya denenir;
+ * okunamazsa uyarı verilip paketteki rig ile devam edilir.
+ */
+async function loadRig(): Promise<NoseRig> {
+  if (!config.noseRigUrl) return BUNDLED_NOSE_RIG;
+  const rig = await fetchNoseRig(config.noseRigUrl);
+  if (rig) return rig;
+  errorManager.warn(`Rig dosyası okunamadı (${config.noseRigUrl}); paketteki rig kullanılıyor.`);
+  return BUNDLED_NOSE_RIG;
 }

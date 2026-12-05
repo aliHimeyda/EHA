@@ -2,8 +2,9 @@ import type { CompareMode, NoseParameters, NoseToolId, SourceSlot, StandardView 
 import { AppError } from '@/core/errors';
 import { errorManager } from '@/core/errorManager';
 import { prepareImageFile, prepareVideoFile } from '@/services/media';
+import { checkPhotoRules, type PhotoRuleIssue } from '@/services/camera/photoCheck';
 import { ZERO_PARAMETERS } from '@/nose';
-import { appStore, emptySlot, initialEditorState, type SlotState } from './appState';
+import { appStore, emptySlot, initialEditorState, type SlotState, type SlotWarning } from './appState';
 import { cameraBus } from './cameraBus';
 import { toolSpec } from './selectors';
 
@@ -19,9 +20,31 @@ function setSlot(slot: SourceSlot, next: SlotState): void {
 
 const slotRequests = new Map<SourceSlot, number>();
 
+/** Kural ihlalinin kartta gösterilen metni (canlı çekimdeki yönergelerle aynı dil). */
+function warningFor(issues: PhotoRuleIssue[]): SlotWarning | null {
+  const glasses = issues.find((issue) => issue.kind === 'glasses');
+  if (glasses) return { kind: 'glasses', title: 'Gözlük algılandı', message: 'Fotoğraflar gözlüksüz olmalı. Gözlüksüz bir fotoğrafla değiştirin.' };
+  const forehead = issues.find((issue) => issue.kind === 'forehead');
+  if (forehead && forehead.kind === 'forehead') {
+    return {
+      kind: 'forehead',
+      title: 'Alın kapalı',
+      message:
+        forehead.cover === 'object'
+          ? 'Şapka ya da bant alnı kapatıyor. Alnın açık olduğu bir fotoğraf seçin.'
+          : 'Saç alnı kapatıyor. Saçın geriye alındığı, alnın açık olduğu bir fotoğraf seçin.',
+    };
+  }
+  return null;
+}
+
 export const captureActions = {
-  /** Seçilen dosyayı doğrular, gerekirse dönüştürür ve alana yerleştirir. */
-  async selectFile(slot: SourceSlot, file: File): Promise<void> {
+  /**
+   * Seçilen dosyayı doğrular, gerekirse dönüştürür ve alana yerleştirir. Fotoğraflarda gözlük ve
+   * kapalı alın kuralı cihazda denetlenir; kamerayla çekilen kareler (`verified`) çekim sırasında
+   * denetlendiği için yeniden denetlenmez.
+   */
+  async selectFile(slot: SourceSlot, file: File, options: { verified?: boolean } = {}): Promise<void> {
     const request = (slotRequests.get(slot) ?? 0) + 1;
     slotRequests.set(slot, request);
     setSlot(slot, { ...appStore.get().capture[slot], status: 'preparing', error: null });
@@ -29,12 +52,21 @@ export const captureActions = {
     try {
       const prepared = slot === 'video' ? prepareVideoFile(file) : await prepareImageFile(file);
       if (slotRequests.get(slot) !== request) return; // bu arada başka dosya seçildi
+      const check = slot !== 'video' && !options.verified;
       setSlot(slot, {
         status: 'ready',
         file: prepared,
         previewUrl: slot === 'video' ? null : URL.createObjectURL(prepared),
         error: null,
+        warning: null,
+        checking: check,
       });
+      if (check) {
+        const issues = await checkPhotoRules(prepared, slot);
+        if (slotRequests.get(slot) !== request) return;
+        const current = appStore.get().capture[slot];
+        if (current.file === prepared) setSlot(slot, { ...current, checking: false, warning: warningFor(issues) });
+      }
     } catch (error) {
       if (slotRequests.get(slot) !== request) return;
       const appError = errorManager.report(error, { context: `capture.${slot}`, toast: false });
@@ -91,12 +123,13 @@ export const editorActions = {
     appStore.update('editor', (editor) => ({ ...editor, parameters: { ...editor.parameters, [tool]: value } }));
   },
 
-  /** Araç seçilince kamera aracın referans görünümüne geçer (F7). */
+  /**
+   * Etkin aracı değiştirir. Kamera bilerek oynatılmaz: kullanıcı modeli hangi açıda bıraktıysa
+   * düzenleme o açıda sürer (değişen bölge modelde kırmızı ağla gösterilir).
+   */
   selectTool(tool: NoseToolId): void {
-    const changed = appStore.get().editor.activeTool !== tool;
-    if (changed) appStore.update('editor', (editor) => ({ ...editor, activeTool: tool }));
-    const view = toolSpec(tool).defaultView;
-    if (changed || appStore.get().view.view !== view) viewActions.setView(view);
+    if (appStore.get().editor.activeTool === tool) return;
+    appStore.update('editor', (editor) => ({ ...editor, activeTool: tool }));
   },
 
   undo(): void {
