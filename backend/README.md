@@ -58,3 +58,27 @@ Görüntüleyici `out\deneme\head_360.html` yazar ("Noktalar / Yüzey / Gölgeli
 `face_mask` profillerde daha geniş ve gözlük pikselleri hariçtir. v3 füzyonu yalnız görselleştirme/iç kullanım içindir; bundle'ı değiştirmez.
 
 Ölçümler ve bilinen sınırlar: `docs/reconstruction/acik_konular_ve_bulgular.md`.
+
+## Yerel sürüm karşılaştırma arayüzü
+
+Repo kökünde, yukarıdaki kurulumla birlikte çalıştır:
+
+```powershell
+.venv\Scripts\python.exe tools\reconstruction\arayuz\web_app.py
+```
+
+Tarayıcıda http://127.0.0.1:8770/ açılır. Ön ve iki 45° fotoğraf zorunlu. İki 90° ve alttan fotoğraf isteğe bağlı. Fotoğraf ve sonuçlar yerelde, `out/arayuz/` altında kalır.
+
+v10 her iki yan profille burun derinliğini ayrı değerlendirir, alttan görüntüden burun deliği ayrıntısını uygular ve noktaları sonuç yüzeyinden örnekler.
+
+## Yerel sürüm karşılaştırma arayüzü
+
+Repo kökünde, yukarıdaki kurulumla birlikte çalıştır:
+
+```powershell
+.venv\Scripts\python.exe tools\reconstruction\arayuz\web_app.py
+```
+
+Tarayıcıda http://127.0.0.1:8770/ açılır. Ön ve iki 45° fotoğraf zorunlu. İki 90° ve alttan fotoğraf isteğe bağlı. Fotoğraf ve sonuçlar yerelde, `out/arayuz/` altında kalır.
+
+v10 her iki yan profille burun derinliğini ayrı değerlendirir, alttan görüntüden burun deliği ayrıntısını uygular ve noktaları sonuç yüzeyinden örnekler.

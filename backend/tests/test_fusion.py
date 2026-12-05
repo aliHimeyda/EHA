@@ -76,3 +76,39 @@ def test_mesh_is_built_and_close_to_points():
     assert fused.mesh_faces is not None and len(fused.mesh_faces) > 1000
     assert fused.mesh_faces.max() < len(fused.mesh_vertices)
     assert fused.mesh_colors.shape == fused.mesh_vertices.shape and fused.mesh_colors.dtype == np.uint8
+
+
+@pytest.mark.parametrize("direction", [-1, 1])
+def test_nose_relief_preserves_outside_points_and_depth_order(direction):
+    from backend.reconstruction import nose_relief
+    from backend.reconstruction.nose_silhouette import FaceFrame
+
+    frame = FaceFrame(np.zeros(3), np.eye(3), 1.0, np.array([0.0, 0.45, 0.5]), 0.9)
+    depth = np.linspace(0.0, 0.6, 301)
+    stack = np.column_stack((np.zeros_like(depth), np.full_like(depth, 0.4), depth))
+    outside = np.array([[0.45, 0.4, 0.5], [0.0, -0.12, 0.5], [0.0, 0.7, 0.5]])
+    points = np.concatenate([stack, outside])
+    y = np.array([-0.12, 0.4, 0.7])
+    shifts = np.array([0.0, direction * nose_relief.MAX_SHIFT_IO, 0.0])
+    moved, count = nose_relief._deform(points, frame, y, shifts, np.full(3, 0.5))
+
+    assert count > 0
+    np.testing.assert_array_equal(moved[:, :2], points[:, :2])
+    np.testing.assert_array_equal(moved[-3:], outside)
+    assert np.all(np.diff(moved[:-3, 2]) > 0)
+    assert moved[-4, 2] - points[-4, 2] == pytest.approx(shifts[1])
+
+
+def test_surface_points_share_the_mesh_and_its_colors():
+    vertices = np.array([[0, 0, 2], [2, 0, 2], [0, 2, 2]], dtype=np.float32)
+    faces = np.array([[0, 1, 2]], dtype=np.int32)
+    colors = np.array([[0, 0, 80], [200, 0, 80], [0, 200, 80]], dtype=np.uint8)
+    points, sampled, labels = fusion.sample_surface(
+        vertices, faces, colors, vertices, np.array([0, 1, 2], dtype=np.uint8), 2000,
+    )
+    assert points.shape == (2000, 3)
+    np.testing.assert_allclose(points[:, 2], 2.0, atol=1e-6)
+    assert np.all(points[:, :2] >= 0) and np.all(points[:, :2].sum(axis=1) <= 2.000001)
+    np.testing.assert_array_equal(sampled[:, 2], 80)
+    np.testing.assert_allclose(sampled[:, :2], 100 * points[:, :2], atol=0.5001)
+    assert set(labels) == {0, 1, 2}

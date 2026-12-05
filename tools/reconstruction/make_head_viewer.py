@@ -101,11 +101,11 @@ button{background:#333;color:#eee;border:1px solid #555;border-radius:5px;paddin
 __NPOINTS__ nokta · __NTRI__ üçgen · görünümler: __SLOTS__<br>
 Sürükle: döndür · tekerlek: yakınlaş · sağ tık: kaydır
 <label>Nokta boyutu <input id="size" type="range" min="1" max="10" value="3"></label>
-<label><input id="byview" type="checkbox"> Görünüme göre renklendir</label>
+<label><input id="byview" type="checkbox"> __VIEWCOLORLABEL__</label>
 <label><input id="spin" type="checkbox"> Kendi kendine dön</label>
 <div id="modes"><button data-m="points">Noktalar</button><button data-m="mesh">Yüzey</button><button data-m="shaded">Gölgeli yüzey</button></div>
 <div><button data-v="front">Ön</button><button data-v="right">Kişinin sağı</button>
-<button data-v="left">Kişinin solu</button><button data-v="top">Üst</button><button data-v="base">Alt</button></div>
+<button data-v="left">Kişinin solu</button><button data-v="top">Üst</button><button data-v="base">Alt</button>__NOSEBUTTON__</div>
 <div id="legend"></div>
 </div>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js",
@@ -115,7 +115,7 @@ import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 const b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const pos=new Float32Array(b64("__POS__").buffer), rgb=b64("__RGB__"), vid=b64("__VID__");
-const slots=__SLOTJSON__, palette=[[1,1,1],[1,.3,.3],[.3,.6,1],[1,.8,.2],[.4,1,.4]];
+const slots=__SLOTJSON__, palette=[[1,1,1],[1,.3,.3],[.3,.6,1],[1,.8,.2],[.4,1,.4],[1,.4,1],[.4,1,1],[1,.6,.3],[.7,.5,1],[.6,.6,.6],[.2,.8,.6]];
 const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(devicePixelRatio);
 renderer.setSize(innerWidth,innerHeight); document.body.appendChild(renderer.domElement);
 const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(35,innerWidth/innerHeight,.01,100);
@@ -124,10 +124,10 @@ const controls=new OrbitControls(camera,renderer.domElement); controls.enableDam
 const geo=new THREE.BufferGeometry(); geo.setAttribute("position",new THREE.BufferAttribute(pos,3));
 const natural=new Float32Array(rgb.length), byView=new Float32Array(rgb.length);
 for(let i=0;i<rgb.length;i++) natural[i]=rgb[i]/255;
-for(let i=0;i<vid.length;i++){const c=palette[vid[i]%5]; byView.set(c,3*i);}
+for(let i=0;i<vid.length;i++){const c=palette[vid[i]%11]; byView.set(c,3*i);}
 const colorAttr=new THREE.BufferAttribute(natural.slice(),3); geo.setAttribute("color",colorAttr);
 const mat=new THREE.PointsMaterial({size:3,sizeAttenuation:false,vertexColors:true});
-const cloud=new THREE.Points(geo,mat); scene.add(cloud); scene.add(new THREE.AxesHelper(.25));
+const cloud=new THREE.Points(geo,mat); scene.add(cloud);
 const mv=new Float32Array(b64("__MV__").buffer), mf=new Uint32Array(b64("__MF__").buffer), mc=b64("__MC__");
 let surface=null;
 if(mf.length){
@@ -146,14 +146,31 @@ const setMode=m=>{cloud.visible=(m==="points"||!surface); if(surface){surface.vi
   surface.material=m==="shaded"?surface.userData.shaded:surface.userData.colored;}};
 document.querySelectorAll("button[data-m]").forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 if(!surface) document.getElementById("modes").style.display="none"; else setMode("mesh");
-document.getElementById("size").oninput=e=>mat.size=+e.target.value;
+let pointSize=+document.getElementById("size").value;
+document.getElementById("size").oninput=e=>{pointSize=+e.target.value;mat.size=pointSize};
 document.getElementById("byview").onchange=e=>{colorAttr.array.set(e.target.checked?byView:natural);colorAttr.needsUpdate=true};
 document.getElementById("spin").onchange=e=>controls.autoRotate=e.target.checked;
-document.getElementById("legend").innerHTML=slots.map((s,i)=>`<span style="color:rgb(${palette[i%5].map(v=>v*255)})">■ ${s}</span>`).join(" ");
+document.getElementById("legend").innerHTML=slots.map((s,i)=>`<span style="color:rgb(${palette[i%11].map(v=>v*255)})">■ ${s}</span>`).join(" ");
 const views={front:[0,0,4.2],right:[-4.2,0,0],left:[4.2,0,0],top:[0,4.2,.01],base:[0,-4.2,.01]};
-document.querySelectorAll("button[data-v]").forEach(b=>b.onclick=()=>{camera.position.set(...views[b.dataset.v]);controls.target.set(0,0,0)});
+const nose=__NOSEFOCUS__;
+document.querySelectorAll("button[data-v]").forEach(b=>b.onclick=()=>{
+  if(b.dataset.v==="nose-base" && nose){
+    controls.target.set(...nose);
+    camera.position.set(nose[0],nose[1]-1.00,nose[2]+1.36);
+  } else {
+    camera.position.set(...views[b.dataset.v]);controls.target.set(0,0,0);
+  }
+  controls.update();
+});
 addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
-renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera)});
+renderer.setAnimationLoop(()=>{
+  controls.update();
+  if(__SURFACEPOINTS__ && cloud.visible){
+    const distance=camera.position.distanceTo(controls.target);
+    mat.size=pointSize*THREE.MathUtils.clamp(4.2/Math.max(distance,.2),.65,2.8);
+  }
+  renderer.render(scene,camera);
+});
 </script></body></html>
 """
 
@@ -173,10 +190,16 @@ def write_mesh_ply(path: Path, vertices: np.ndarray, faces: np.ndarray, colors: 
     path.write_bytes(header + vrec.tobytes() + frec.tobytes())
 
 
-def write_html(path: Path, rid: str, positions, colors, view_ids, slots, mesh=None, version="v2") -> None:
+def write_html(path: Path, rid: str, positions, colors, view_ids, slots, mesh=None, version="v2", *,
+               nose_focus=None) -> None:
     mesh_v, mesh_f, mesh_c = mesh if mesh is not None else (np.zeros((0, 3), np.float32), np.zeros((0, 3), np.uint32),
                                                              np.zeros((0, 3), np.uint8))
     html = (HTML.replace("__RID__", rid[:8]).replace("__VERSION__", version)
+            .replace("__NOSEFOCUS__", json.dumps(nose_focus))
+            .replace("__NOSEBUTTON__", '<button data-v="nose-base">Burun altı</button>' if nose_focus else "")
+            .replace("__SURFACEPOINTS__", json.dumps(version in ("v10",)))
+            .replace("__VIEWCOLORLABEL__", "En yakın kaynak görünüme göre renklendir" if version in ("v10",)
+                     else "Görünüme göre renklendir")
             .replace("__NPOINTS__", f"{len(positions):,}").replace("__NTRI__", f"{len(mesh_f):,}")
             .replace("__MV__", base64.b64encode(np.ascontiguousarray(mesh_v, np.float32).tobytes()).decode())
             .replace("__MF__", base64.b64encode(np.ascontiguousarray(mesh_f, np.uint32).tobytes()).decode())
