@@ -251,6 +251,30 @@ def fuse_head(bundle: VggtBundle, model_images: np.ndarray, cfg: FusionConfig | 
     return fused
 
 
+def sample_surface(vertices, faces, colors, reference_points, reference_ids, count):
+    """Üçgen alanlarına göre düzenli örnekle, renkleri yüzeyden ve görünüm etiketlerini en yakın girdiden al."""
+    import open3d as o3d
+
+    triangles = vertices[faces]
+    edge_a, edge_b = triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
+    areas = np.linalg.norm(np.cross(edge_a, edge_b), axis=1)
+    cumulative = np.cumsum(areas, dtype=np.float64)
+    if not len(cumulative) or not np.isfinite(cumulative[-1]) or cumulative[-1] <= 0 or count <= 0:
+        raise ValueError("Nokta örneklemek için geçerli yüzey gerekli")
+    rng = np.random.default_rng(8)
+    sample = (np.arange(count) + rng.random(count)) * cumulative[-1] / count
+    ids = np.searchsorted(cumulative, sample, side="right")
+    u, v = rng.random((2, count), dtype=np.float32)
+    root = np.sqrt(u)
+    weights = np.stack((1 - root, root * (1 - v), root * v), axis=1)
+    points = np.einsum("ni,nij->nj", weights, triangles[ids]).astype(np.float32)
+    rgb = np.rint(np.einsum("ni,nij->nj", weights, colors[faces[ids]])).astype(np.uint8)
+    knn = o3d.core.nns.NearestNeighborSearch(o3d.core.Tensor(reference_points))
+    knn.knn_index()
+    nearest, _ = knn.knn_search(o3d.core.Tensor(points), 1)
+    return points, rgb, reference_ids[nearest.numpy()[:, 0]]
+
+
 def _poisson_mesh(fused: FusedHead, pcd, cfg: FusionConfig) -> None:
     import open3d as o3d
 

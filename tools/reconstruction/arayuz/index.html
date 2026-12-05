@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>3D Burun · fotoğraftan baş modeli</title>
+<style>
+  :root { --bg:#111418; --card:#1b2027; --line:#2c333d; --text:#e8ecf1; --muted:#9aa5b1; --accent:#4f9cf9; --ok:#3fb950; --err:#f85149; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:1180px; margin:0 auto; padding:24px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  .muted { color:var(--muted); }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:18px 0; }
+  .slot { background:var(--card); border:1px dashed var(--line); border-radius:10px; padding:10px; cursor:pointer;
+          display:flex; flex-direction:column; gap:6px; min-height:250px; }
+  .slot.filled { border-style:solid; border-color:var(--accent); }
+  .slot b { font-size:14px; }
+  .slot small { color:var(--muted); font-size:12px; }
+  .slot .thumb { flex:1; background:#0b0d10 center/contain no-repeat; border-radius:6px; min-height:150px;
+                 display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:13px; }
+  .slot input { display:none; }
+  .req { color:var(--accent); font-size:11px; }
+  .bar { display:flex; gap:18px; align-items:center; flex-wrap:wrap; background:var(--card); padding:12px 14px; border-radius:10px; }
+  .bar label { display:flex; gap:6px; align-items:center; cursor:pointer; }
+  button { background:var(--accent); color:#fff; border:0; border-radius:8px; padding:10px 18px; font-size:15px; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:default; }
+  button.ghost { background:transparent; border:1px solid var(--line); color:var(--text); padding:6px 12px; font-size:13px; }
+  #msg { margin-left:auto; }
+  .err { color:var(--err); } .ok { color:var(--ok); }
+  #runs { display:grid; gap:12px; margin-top:18px; }
+  .run { background:var(--card); border-radius:10px; padding:12px 14px; }
+  .run header { display:flex; gap:12px; align-items:center; }
+  .run header .st { margin-left:auto; font-size:13px; }
+  iframe { width:100%; height:560px; border:0; border-radius:8px; margin-top:10px; background:#000; }
+  .hint { font-size:13px; margin-top:6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Fotoğraftan 3B baş modeli</h1>
+  <div class="muted">Fotoğrafları kutulara bırak, sürüm seç, çalıştır. Her şey bu bilgisayarda çalışır; fotoğraflar <code>out/arayuz/</code> altına kaydedilir.</div>
+
+  <div class="grid" id="slots"></div>
+
+  <div class="bar">
+    <span>Sürümler:</span>
+    <label><input type="checkbox" value="v3"> v3</label>
+    <label><input type="checkbox" value="v10"> v10</label>
+    <label><input type="checkbox" value="v11"> v11</label>
+    <label><input type="checkbox" value="v12" checked> v12</label>
+    <button id="run">Çalıştır</button>
+    <button class="ghost" id="clear">Temizle</button>
+    <span id="msg" class="muted"></span>
+  </div>
+  <div class="hint muted">v12 için iki 90° profil ekle. Fotoğrafta görünmeyen arka yüzey, yanlardan görülen baş sınırına göre yaklaşık tamamlanır.</div>
+
+  <div id="runs"></div>
+</main>
+<script>
+const SLOTS = [
+  ["front", "Ön", "Düz karşıya bak", true],
+  ["right_45", "Sağ 45°", "Başını kendi sağına çevir · burun görüntüde sola", true],
+  ["left_45", "Sol 45°", "Başını kendi soluna çevir · burun görüntüde sağa", true],
+  ["right_90", "Sağ profil", "Tam yan · burun görüntüde sola", false],
+  ["left_90", "Sol profil", "Tam yan · burun görüntüde sağa", false],
+  ["below", "Alttan", "Kamera çenenin altında, yukarı bakar · burun delikleri görünsün", false],
+];
+const photos = {};
+const slotsEl = document.getElementById("slots");
+for (const [id, name, hint, req] of SLOTS) {
+  const el = document.createElement("label");
+  el.className = "slot"; el.id = "slot_" + id;
+  el.innerHTML = `<b>${name} ${req ? '<span class="req">zorunlu</span>' : '<span class="muted" style="font-size:11px">isteğe bağlı</span>'}</b>
+    <small>${hint}</small><div class="thumb">tıkla ya da sürükle</div><small class="info"></small>
+    <input type="file" accept="image/*">`;
+  const input = el.querySelector("input");
+  input.addEventListener("change", () => input.files[0] && load(id, input.files[0]));
+  el.addEventListener("dragover", e => e.preventDefault());
+  el.addEventListener("drop", e => { e.preventDefault(); e.dataTransfer.files[0] && load(id, e.dataTransfer.files[0]); });
+  slotsEl.appendChild(el);
+}
+
+function readAsDataURL(file) {
+  return new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(file); });
+}
+async function load(id, file) {
+  const el = document.getElementById("slot_" + id), info = el.querySelector(".info");
+  let url = await readAsDataURL(file), note = file.name;
+  if (!/^data:image\/(jpeg|png);/.test(url)) {
+    // WebP/HEIC vb.: tarayıcıda çözülüp kayıpsız PNG'ye çevrilir (servis yalnız JPG/PNG okur)
+    try {
+      const img = new Image(); img.src = url; await img.decode();
+      const c = document.createElement("canvas"); c.width = img.naturalWidth; c.height = img.naturalHeight;
+      c.getContext("2d").drawImage(img, 0, 0); url = c.toDataURL("image/png"); note += " → PNG'ye çevrildi";
+    } catch { info.textContent = "Bu dosya okunamadı"; info.className = "info err"; return; }
+  }
+  photos[id] = url;
+  el.classList.add("filled");
+  el.querySelector(".thumb").style.backgroundImage = `url(${url})`;
+  el.querySelector(".thumb").textContent = "";
+  info.textContent = note; info.className = "info muted";
+}
+
+document.getElementById("clear").onclick = () => {
+  for (const [id] of SLOTS) {
+    delete photos[id];
+    const el = document.getElementById("slot_" + id);
+    el.classList.remove("filled"); el.querySelector("input").value = "";
+    const t = el.querySelector(".thumb"); t.style.backgroundImage = ""; t.textContent = "tıkla ya da sürükle";
+    el.querySelector(".info").textContent = "";
+  }
+};
+
+const msg = document.getElementById("msg"), runBtn = document.getElementById("run");
+runBtn.onclick = async () => {
+  const versions = [...document.querySelectorAll(".bar input:checked")].map(x => x.value);
+  const missing = SLOTS.filter(s => s[3] && !photos[s[0]]).map(s => s[1]);
+  if (missing.length) { msg.textContent = "Eksik: " + missing.join(", "); msg.className = "err"; return; }
+  if (!versions.length) { msg.textContent = "En az bir sürüm seç"; msg.className = "err"; return; }
+  runBtn.disabled = true; msg.textContent = "Gönderiliyor…"; msg.className = "muted";
+  try {
+    const r = await fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({ versions, photos }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || r.status);
+    msg.textContent = "Sıraya alındı"; poll(d.id);
+  } catch (e) { msg.textContent = "Hata: " + e.message; msg.className = "err"; }
+  runBtn.disabled = false;
+};
+
+const LABEL = { queued: "sırada", running: "çalışıyor…", done: "bitti", error: "hata" };
+async function poll(id) {
+  let box = document.getElementById("job_" + id);
+  if (!box) {
+    box = document.createElement("div"); box.id = "job_" + id;
+    document.getElementById("runs").prepend(box);
+  }
+  const job = await (await fetch("/api/job/" + id)).json();
+  for (const [v, run] of Object.entries(job.runs)) {
+    let el = box.querySelector(`[data-v="${v}"]`);
+    if (!el) {
+      el = document.createElement("div"); el.className = "run"; el.dataset.v = v;
+      el.innerHTML = `<header><b>${v}</b><span class="muted">${id}</span><span class="st"></span></header><div class="body"></div>`;
+      box.appendChild(el);
+    }
+    const st = el.querySelector(".st"), body = el.querySelector(".body");
+    st.textContent = LABEL[run.status] + (run.seconds ? ` · ${run.seconds} sn` : "");
+    st.className = "st " + (run.status === "done" ? "ok" : run.status === "error" ? "err" : "muted");
+    if (run.status === "done" && !body.dataset.filled) {
+      body.dataset.filled = 1;
+      body.innerHTML = `<div class="hint"><a href="${run.url}" target="_blank" style="color:var(--accent)">Yeni sekmede aç</a></div><iframe src="${run.url}"></iframe>`;
+      if (run.message !== "Tamamlandı") {
+        const note = document.createElement("div");
+        note.className = "hint muted";
+        note.textContent = run.message;
+        body.prepend(note);
+      }
+    } else if (run.status === "error") {
+      body.innerHTML = `<div class="hint err">${run.message.replace(/</g, "&lt;")}</div>`;
+    }
+  }
+  if (Object.values(job.runs).some(r => r.status === "queued" || r.status === "running")) setTimeout(() => poll(id), 2000);
+  else { msg.textContent = "Bitti"; msg.className = "ok"; }
+}
+</script>
+</body>
+</html>
