@@ -15,6 +15,7 @@ import numpy as np
 # mouth_corner_left, alar_base_right, alar_base_left.
 # Not: alar_base için 64/294 seçildi; sözleşme 8. bölüm testi #2 ile görsel doğrulanmalı.
 CONTRACT_LANDMARK_MESH_IDS: tuple[int, ...] = (1, 33, 263, 61, 291, 64, 294)
+FLAME_LANDMARK_MESH_IDS: tuple[int, ...] = (4, 33, 263, 61, 291, 98, 327)
 
 # Face Mesh yüz ovali (FACEMESH_FACE_OVAL) sıralı kapalı kontur.
 FACE_OVAL_MESH_IDS: tuple[int, ...] = (
@@ -40,6 +41,7 @@ class FaceAnalysis:
     num_faces: int
     # "mesh": MediaPipe yüz ağı. "segmentation": profil yedeği; 7 nokta ve oval yok, yaw ±90 nominal.
     source: str = "mesh"
+    flame_landmarks_px: np.ndarray | None = None
 
 
 class FaceAnalyzer(Protocol):
@@ -239,12 +241,14 @@ class MediaPipeFaceAnalyzer:
         mesh, num_faces = detected
 
         landmark_ids = list(CONTRACT_LANDMARK_MESH_IDS)
+        flame_ids = list(FLAME_LANDMARK_MESH_IDS)
         yaw = estimate_yaw_deg(mesh)
         if mirrored:
             # Koordinatları geri çevir. Aynada kişinin sağı solu olur: sağ/sol çiftlerini değiştir, yaw'ı ters çevir.
             mesh = mesh.copy()
             mesh[:, 0] = (rgb.shape[1] - 1) - mesh[:, 0]
             landmark_ids = [landmark_ids[i] for i in MIRROR_LANDMARK_ORDER]
+            flame_ids = [flame_ids[i] for i in MIRROR_LANDMARK_ORDER]
             yaw = -yaw
 
         bbox = np.array(
@@ -253,6 +257,7 @@ class MediaPipeFaceAnalyzer:
         return FaceAnalysis(
             mesh_px=mesh,
             landmarks_px=mesh[landmark_ids, :2].astype(np.float32),
+            flame_landmarks_px=mesh[flame_ids, :2].astype(np.float32),
             face_oval_px=mesh[list(FACE_OVAL_MESH_IDS), :2].astype(np.float32),
             bbox_xyxy=bbox,
             yaw_deg=yaw,

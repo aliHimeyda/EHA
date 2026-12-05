@@ -1,0 +1,353 @@
+from dataclasses import dataclass, replace
+import time
+
+from backend.contracts import (
+    VggtBundle,
+    PipelineError
+)
+
+from .config import HeadBuilderConfig
+from .validation import validate_bundle
+from .flame_model import FlameModel
+from .fitting import FlameFitter
+from .nose_refinement import NoseRefiner
+from .mesh_quality import MeshQualityGate
+from .uv_rasterizer import UVRasterizer
+from .texture import TextureBaker
+from .glb_export import GLBExporter
+
+
+@dataclass(frozen=True)
+class HeadBuildResult:
+
+    glb_bytes: bytes
+    report: dict
+
+
+class HeadBuilder:
+
+    def __init__(
+        self,
+        config: HeadBuilderConfig
+    ):
+
+        start = time.perf_counter()
+
+        self.config = config
+
+        self.model = FlameModel(config)
+
+        self.fitter = FlameFitter(
+            self.model
+        )
+
+        self.quality = MeshQualityGate(
+            self.model
+        )
+
+        self.refiner = NoseRefiner(
+            self.model
+        )
+
+        self.rasterizer = UVRasterizer(
+            self.model
+        )
+
+        self.baker = TextureBaker(
+            self.model,
+            self.rasterizer
+        )
+
+        self.exporter = GLBExporter(
+            self.model,
+            self.rasterizer
+        )
+
+        self.initialization_seconds = (
+            time.perf_counter() - start
+        )
+
+    def build_glb(
+        self,
+        bundle: VggtBundle
+    ) -> bytes:
+
+        return self.build_with_report(
+            bundle
+        ).glb_bytes
+
+    def build_with_report(
+        self,
+        bundle: VggtBundle
+    ) -> HeadBuildResult:
+
+        start = time.perf_counter()
+
+        timings = {}
+
+        stage = "validation"
+
+        try:
+
+            t = time.perf_counter()
+
+            validation = validate_bundle(
+                bundle
+            )
+
+            timings[stage] = (
+                time.perf_counter() - t
+            )
+
+            stage = "flame_fitting"
+            t = time.perf_counter()
+
+            fit = self.fitter.fit(
+                bundle
+            )
+
+            timings[stage] = (
+                time.perf_counter() - t
+            )
+
+            stage = "global_quality"
+            t = time.perf_counter()
+
+            global_quality = (
+                self.quality.inspect(
+                    self.model.template,
+                    fit.vertices,
+                    local=False
+                )
+            )
+
+            raw_global_quality = global_quality
+
+            global_safe = self.quality.adaptive_safeguard(
+                self.model.template, fit.vertices
+            )
+
+            if not global_safe.accepted:
+
+                raise PipelineError(
+                    "INSUFFICIENT_GEOMETRY",
+                    "No safe personalized geometry found",
+                    None
+                )
+
+            global_factor = (
+                global_safe.refinement_factor
+            )
+
+            fit = self.fitter.realign_geometry(fit, global_safe.vertices, bundle)
+
+            global_quality = (
+                self.quality.inspect(
+                    self.model.template,
+                    fit.vertices,
+                    local=False
+                )
+            )
+
+            if not global_quality["passed"]:
+
+                raise PipelineError(
+                    "INSUFFICIENT_GEOMETRY",
+                    "Safeguarded geometry failed final checks",
+                    None
+                )
+
+            print(
+                "GLOBAL QUALITY:",
+                global_safe.report["status"]
+            )
+
+            print(
+                "GLOBAL SAFEGUARD FACTOR:",
+                global_factor
+            )
+
+            print(
+                "GLOBAL QUALITY PASSED:",
+                global_quality["passed"]
+            )
+
+            timings[stage] = (
+                time.perf_counter() - t
+            )
+
+            stage = "nose_refinement"
+            t = time.perf_counter()
+
+            refinement = (
+                self.refiner.refine(fit)
+            )
+
+            timings[stage] = (
+                time.perf_counter() - t
+            )
+
+            stage = "local_quality"
+            t = time.perf_counter()
+
+            safe = self.quality.safeguard(
+                fit.vertices,
+                refinement.vertices,
+                local=True
+            )
+
+            vertices = safe.vertices
+
+            final_quality = (
+                self.quality.inspect(
+                    self.model.template,
+                    vertices,
+                    local=False
+                )
+            )
+
+            if not final_quality["passed"]:
+
+                vertices = fit.vertices
+
+                final_quality = (
+                    self.quality.inspect(
+                        self.model.template,
+                        vertices,
+                        local=False
+                    )
+                )
+
+                refinement_status = (
+                    "global_quality_fallback"
+                )
+
+                refinement_factor = 0.0
+
+            else:
+
+                refinement_status = (
+                    safe.report["status"]
+                )
+
+                refinement_factor = (
+                    safe.refinement_factor
+                )
+
+            timings[stage] = (
+                time.perf_counter() - t
+            )
+
+            stage = "texture_baking"
+            t = time.perf_counter()
+
+            texture = self.baker.bake(
+                vertices,
+                fit.views
+            )
+
+            timings[stage] = (
+                time.perf_counter() - t
+            )
+
+            stage = "glb_export"
+            t = time.perf_counter()
+
+            glb_bytes = self.exporter.export(
+                vertices,
+                texture.image,
+                bundle.reconstruction_id
+            )
+
+            if (
+                not isinstance(glb_bytes, bytes)
+                or glb_bytes[:4] != b"glTF"
+            ):
+
+                raise ValueError(
+                    "Invalid GLB output"
+                )
+
+            timings[stage] = (
+                time.perf_counter() - t
+            )
+
+            report = {
+
+                "reconstruction_id":
+                    bundle.reconstruction_id,
+
+                "contract_version":
+                    self.config.contract_version,
+
+                "topology_id":
+                    self.config.topology_id,
+
+                "scale_source":
+                    self.config.scale_source,
+
+                "validation":
+                    validation,
+
+                "fitting":
+                    fit.report,
+
+                "raw_global_quality":
+                    raw_global_quality,
+
+                "global_safeguard":
+                    global_safe.report,
+
+                "global_safeguard_factor":
+                    global_factor,
+
+                "global_quality":
+                    global_quality,
+
+                "nose_refinement":
+                    refinement.report,
+
+                "local_quality":
+                    safe.report,
+
+                "refinement_status":
+                    refinement_status,
+
+                "refinement_factor":
+                    refinement_factor,
+
+                "final_quality":
+                    final_quality,
+
+                "texture":
+                    texture.report,
+
+                "glb_bytes":
+                    len(glb_bytes),
+
+                "initialization_seconds":
+                    self.initialization_seconds,
+
+                "stage_seconds":
+                    timings,
+
+                "build_seconds":
+                    time.perf_counter() - start
+            }
+
+            return HeadBuildResult(
+                glb_bytes=glb_bytes,
+                report=report
+            )
+
+        except PipelineError:
+
+            raise
+
+        except Exception as exc:
+
+            raise PipelineError(
+                "BUILD_FAILED",
+                f"HeadBuilder failed at {stage}: {exc}",
+                None
+            ) from exc
