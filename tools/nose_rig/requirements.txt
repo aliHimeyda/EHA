@@ -1,0 +1,4 @@
+# Burun rig'i cevrimdisi araclari (sadece gelistirme; uretim akisinda yok).
+# Test edilen surumler: Python 3.14.10, numpy 2.5.0, matplotlib 3.11.2
+numpy>=2.0,<3
+matplotlib>=3.8,<4
