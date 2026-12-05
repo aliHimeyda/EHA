@@ -1,0 +1,9 @@
+# Emirhan modülü (backend/README.md): yerel model, kaynak ve çıktı klasörleri
+/weights/
+/models/
+/third_party/
+/out/
+/samples/
+/.venv/
+__pycache__/
+.pytest_cache/
