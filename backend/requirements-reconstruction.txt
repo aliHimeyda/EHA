@@ -1,0 +1,10 @@
+# Emirhan modülü (Python 3.12 venv). Torch CUDA sürümü ayrı kurulur:
+#   uv pip install --python .venv torch torchvision --index-url https://download.pytorch.org/whl/cu128
+numpy<2
+pillow
+einops
+safetensors
+opencv-python-headless
+mediapipe
+pytest
+open3d==0.19.0  # v3 füzyon ve yüzey (mesh)
