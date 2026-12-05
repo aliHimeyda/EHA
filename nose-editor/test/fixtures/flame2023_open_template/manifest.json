@@ -1,0 +1,12 @@
+{
+ "template_vertex_count": 5023,
+ "render_vertex_count": 4165,
+ "triangle_count": 7800,
+ "seam_duplicates": 234,
+ "seam_duplicates_in_nose": 73,
+ "heads": [
+  "template",
+  "template_symmetrized"
+ ],
+ "template_sha256": "e75a0990728ba038c7da2a420ae4396f7ddd7781366c13026066c5b24f127623"
+}
