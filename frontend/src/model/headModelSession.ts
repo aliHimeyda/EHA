@@ -28,7 +28,7 @@ import {
   type NoseRig,
 } from '@/nose';
 import type { ReconstructionResponse } from '@/services/api/reconstructionApi';
-import { collectDetailBindings, applyDetailDelta, type DetailBinding } from './detailBindings';
+import { collectDetailBindings, applyDetailDelta, type DetailBinding, type DetailShaping } from './detailBindings';
 
 export type InstanceKind = 'original' | 'edited';
 type GeometryListener = () => void;
@@ -176,13 +176,21 @@ export class HeadModelSession {
   apply(parameters: NoseParameters): void {
     if (this.disposed) return;
     try {
+      // Kemersiz vekil önce hesaplanır (editör çıktı tamponunu yeniden kullanır, kopya alınır).
+      const withoutHump = parameters.dorsal_hump < 0 && this.detailBindings.length
+        ? applyNoseParameters(this.editor, { ...parameters, dorsal_hump: 0 }).slice() : null;
       const output = applyNoseParameters(this.editor, parameters);
       const position = this.editedGeometry.getAttribute('position') as BufferAttribute;
       (position.array as Float32Array).set(output);
       position.needsUpdate = true;
       writeNormals(this.editor, this.editedGeometry, output);
-      for (const binding of this.detailBindings) applyDetailDelta(binding,
-        this.originalGeometry.getAttribute('position').array as Float32Array, output);
+      const proxyBase = this.originalGeometry.getAttribute('position').array as Float32Array;
+      const anchors = this.editor.anchorPositions(proxyBase);
+      const shaping: DetailShaping = {
+        withoutHump: withoutHump ?? output, hump: parameters.dorsal_hump,
+        humpDirection: this.editor.frame.humpDirection, nasion: anchors.nasion, noseTip: anchors.nose_tip,
+      };
+      for (const binding of this.detailBindings) applyDetailDelta(binding, proxyBase, output, shaping);
       this.editedGeometry.computeBoundingSphere();
       this.editedGeometry.computeBoundingBox();
       for (const listener of [...this.listeners]) listener();

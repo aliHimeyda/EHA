@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><title>Doku karşılaştırma</title>
+<style>
+  html,body{margin:0;height:100%;background:#1b1b1d;color:#ddd;font:14px system-ui,sans-serif;overflow:hidden}
+  #bar{position:fixed;top:0;left:0;right:0;display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:8px 12px;background:#111;z-index:2}
+  #bar button{white-space:nowrap;background:#2a2a2e;color:#ddd;border:1px solid #444;border-radius:6px;padding:5px 10px;cursor:pointer}
+  #bar button.on{background:#3b6ea8;border-color:#3b6ea8;color:#fff}
+  .lab{position:fixed;bottom:8px;font-weight:600;z-index:2;text-align:center}
+  canvas{display:block}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/jsm/"}}</script>
+</head><body>
+<div id="bar">
+  <span>Görünüm:</span>
+  <button data-v="2" class="on">2'li</button><button data-v="3">3'lü (4096 dahil)</button>
+  <span style="margin-left:16px">Işık:</span>
+  <button id="lit">Işıksız (fotoğraf rengi)</button>
+  <button data-cam="front">Ön</button><button data-cam="side">Profil</button><button data-cam="below">Alttan</button>
+  <span style="margin-left:auto;opacity:.6">Sürükle: döndür · tekerlek: yakınlaş · sağ tık: kaydır — kameralar senkron</span>
+</div>
+<div id="labels"></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const ALL = [['F_vertex.glb','Şu anki · nokta rengi (F)'],['T_doku_2048.glb','Yeni · fotoğraf dokusu 2048'],['T_doku_4096.glb','Yeni · fotoğraf dokusu 4096']];
+let active = ALL.slice(0,2);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(devicePixelRatio); renderer.setScissorTest(true);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.01, 10);
+const controls = new OrbitControls(camera, renderer.domElement);
+const scenes = {}; let lit = false;
+const loader = new GLTFLoader();
+
+function makeScene(obj){
+  const s = new THREE.Scene(); s.background = new THREE.Color(0x1b1b1d);
+  s.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.6));
+  const d = new THREE.DirectionalLight(0xffffff, 1.4); s.userData.key=d; s.add(d); s.add(d.target);
+  s.add(obj); return s;
+}
+function applyLit(){
+  for (const s of Object.values(scenes)) s.traverse(o=>{
+    if(!o.isMesh) return;
+    if (!o.userData.fixed) {   // GLB colours are sRGB bytes; three expects linear. No material in GLB -> default is metallic (dark).
+      const col = o.geometry.getAttribute('color');
+      if (!col) { const map = o.material.map; o.userData.fixed = true; if (!o.geometry.getAttribute('normal')) o.geometry.computeVertexNormals();
+        o.userData.std = new THREE.MeshStandardMaterial({map, metalness:0, roughness:0.85, side:THREE.DoubleSide});
+        o.userData.basic = new THREE.MeshBasicMaterial({map, side:THREE.DoubleSide}); }
+      else { const lin = new Float32Array(col.count*3); const cc = new THREE.Color();
+      for (let i=0;i<col.count;i++){ cc.setRGB(col.getX(i),col.getY(i),col.getZ(i), THREE.SRGBColorSpace); lin[i*3]=cc.r; lin[i*3+1]=cc.g; lin[i*3+2]=cc.b; }
+      o.geometry.setAttribute('color', new THREE.BufferAttribute(lin,3)); o.userData.fixed = true; if (!o.geometry.getAttribute('normal')) o.geometry.computeVertexNormals(); }
+    }
+    o.userData.std ??= new THREE.MeshStandardMaterial({vertexColors:true, metalness:0, roughness:0.85, side:THREE.DoubleSide});
+    o.userData.basic ??= new THREE.MeshBasicMaterial({vertexColors:true, side:THREE.DoubleSide});
+    o.material = lit ? o.userData.std : o.userData.basic;
+  });
+  document.getElementById('lit').textContent = lit ? 'Işıklı (gölgeli)' : 'Işıksız (fotoğraf rengi)';
+}
+await Promise.all(ALL.map(([f]) => loader.loadAsync(f + '?t=' + Date.now()).then(g => { scenes[f] = makeScene(g.scene); }).catch(()=>{})));
+for (let i = ALL.length - 1; i >= 0; i--) if (!scenes[ALL[i][0]]) ALL.splice(i, 1);
+// frame on the first model: nose tip = max z
+const box = new THREE.Box3().setFromObject(scenes[ALL[0][0]]); const c = box.getCenter(new THREE.Vector3());
+const R = box.getSize(new THREE.Vector3()).length();
+const cams = { front:[0,0,1], side:[1,0,0], below:[0,-0.85,0.53] };
+let curCam='front';
+function dist(){ return (R*0.45)/Math.tan(THREE.MathUtils.degToRad(15))/Math.min(camera.aspect,1); }
+function setCam(k){ curCam=k; const v = new THREE.Vector3(...cams[k]).normalize().multiplyScalar(dist()); camera.position.copy(c).add(v); controls.target.copy(c); controls.update(); }
+applyLit();
+
+function layout(){
+  const w = innerWidth, h = innerHeight - document.getElementById('bar').offsetHeight; renderer.setSize(w, innerHeight);
+  camera.aspect = (w/active.length)/h; camera.updateProjectionMatrix(); if (window.__ready) setCam(curCam);
+  document.getElementById('labels').innerHTML = active.map(([,l],i)=>`<div class="lab" style="left:${i*w/active.length}px;width:${w/active.length}px">${l}</div>`).join('');
+}
+addEventListener('resize', layout); layout(); setCam('front');
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{ active = b.dataset.v==='2'?ALL.slice(0,2):ALL;
+  document.querySelectorAll('[data-v]').forEach(x=>x.classList.toggle('on',x===b)); layout(); });
+document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>setCam(b.dataset.cam));
+document.getElementById('lit').onclick=()=>{ lit=!lit; applyLit(); };
+renderer.setAnimationLoop(()=>{
+  const w = innerWidth/active.length, h = innerHeight-document.getElementById('bar').offsetHeight;
+  active.forEach(([f],i)=>{ const k=scenes[f].userData.key; k.position.copy(camera.position).add(camera.up.clone().multiplyScalar(R*0.3)); k.target.position.copy(controls.target); renderer.setViewport(i*w,0,w,h); renderer.setScissor(i*w,0,w,h); renderer.render(scenes[f], camera); });
+});
+window.__ready = true;
+</script>
+</body></html>
