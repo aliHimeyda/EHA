@@ -99,7 +99,28 @@ def _open_edges(faces):
     return int((counts == 1).sum())
 
 
+<<<<<<< HEAD
+def _clean_topology(mesh):
+    """Remove invalid connectivity without inventing new triangles or moving vertices.
+
+    Poisson + decimation may leave >2 faces on an edge even with zero open
+    edges. Removing those faces can expose small boundaries; report them.
+    """
+    before = len(mesh.triangles)
+    mesh.remove_duplicated_vertices()
+    mesh.remove_duplicated_triangles()
+    mesh.remove_degenerate_triangles()
+    mesh.remove_non_manifold_edges()
+    mesh.remove_unreferenced_vertices()
+    if not mesh.orient_triangles():
+        raise ValueError("Completed surface could not be consistently oriented")
+    return before - len(mesh.triangles)
+
+
+def complete_head(fused: FusedHead, bundle, *, poisson_threads=8) -> FusedHead:
+=======
 def complete_head(fused: FusedHead, bundle) -> FusedHead:
+>>>>>>> 5d731f08cfcaceb7d208e0fa2ed66a20a0d3f219
     import open3d as o3d
 
     frame = face_frame(bundle.views[0])
@@ -124,7 +145,11 @@ def complete_head(fused: FusedHead, bundle) -> FusedHead:
     cloud = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(np.vstack([fused.points[keep], frame.to_world(fill * io)])))
     cloud.normals = o3d.utility.Vector3dVector(np.vstack([fused.normals[keep], normals @ frame.rot]))
     cloud.colors = o3d.utility.Vector3dVector(np.vstack([fused.colors[keep], colors]) / 255.0)
+<<<<<<< HEAD
+    mesh, _ = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(cloud, depth=8, n_threads=poisson_threads)
+=======
     mesh, _ = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(cloud, depth=8, n_threads=8)
+>>>>>>> 5d731f08cfcaceb7d208e0fa2ed66a20a0d3f219
     labels, count, _ = mesh.cluster_connected_triangles()
     if not len(count):
         fused.stats["head_completion"] = {"applied": False, "reason": "Tamamlanan yüzey boş çıktı"}
@@ -133,6 +158,16 @@ def complete_head(fused: FusedHead, bundle) -> FusedHead:
     mesh.remove_unreferenced_vertices()
     if len(mesh.triangles) > 360_000:
         mesh = mesh.simplify_quadric_decimation(360_000)
+<<<<<<< HEAD
+    try:
+        removed_triangles = _clean_topology(mesh)
+    except ValueError:
+        return replace(fused, stats={**fused.stats, "head_completion": {
+            "applied": False,
+            "reason": "Tamamlama adayı tutarlı yönlendirilemedi; kaynak yüzey korundu",
+        }})
+=======
+>>>>>>> 5d731f08cfcaceb7d208e0fa2ed66a20a0d3f219
     q = frame.to_face(np.asarray(mesh.vertices)) / io
     _, distance = _nearest(np.vstack([observed[keep], fill]), q, 1)
     # Poisson'un örneklerden uzağa taşan bölümlerini yaklaşık baş zarfına geri çek.
@@ -164,6 +199,12 @@ def complete_head(fused: FusedHead, bundle) -> FusedHead:
     stats = {**fused.stats, "head_completion": {
         "applied": True, "estimated_points": len(fill), "ear_overlap_removed": int((~keep).sum()),
         "triangles": len(faces), "open_edges_before": before, "open_edges_after": after,
+<<<<<<< HEAD
+        "topology_removed_triangles": removed_triangles,
+        "edge_manifold": bool(mesh.is_edge_manifold(allow_boundary_edges=True)),
+        "completion_is_measured_anatomy": False,
+=======
+>>>>>>> 5d731f08cfcaceb7d208e0fa2ed66a20a0d3f219
     }}
     return replace(fused, points=fused.points[keep], colors=fused.colors[keep], view_ids=fused.view_ids[keep],
                    normals=fused.normals[keep], stats=stats, mesh_vertices=vertices.astype(np.float32),

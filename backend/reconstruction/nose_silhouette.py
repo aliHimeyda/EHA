@@ -25,7 +25,12 @@ def smooth(x: np.ndarray, sigma: float) -> np.ndarray:
 
 
 def _landmark_world(view: ViewObservation, i: int, half: int = 2) -> np.ndarray | None:
+    if not view.landmark_valid[i] or not np.isfinite(view.landmarks_px[i]).all():
+        return None
     x, y = (int(round(v)) for v in view.landmarks_px[i])
+    h, w = view.world_points.shape[:2]
+    if not (0 <= x < w and 0 <= y < h):
+        return None
     patch = view.world_points[max(y - half, 0):y + half + 1, max(x - half, 0):x + half + 1].reshape(-1, 3)
     patch = patch[np.isfinite(patch).all(1)]
     return np.median(patch, axis=0).astype(np.float64) if len(patch) else None
@@ -55,13 +60,21 @@ def face_frame(front: ViewObservation) -> FaceFrame | None:
     tip, eye_r, eye_l, mouth_r, mouth_l = pts
     lateral = eye_l - eye_r
     interocular = float(np.linalg.norm(lateral))
+    if not np.isfinite(interocular) or interocular <= 1e-9:
+        return None
     lateral /= interocular
     origin = (eye_r + eye_l) / 2
     down = (mouth_r + mouth_l) / 2 - origin
     down = down - lateral * (down @ lateral)
+    if np.linalg.norm(down) <= 1e-9:
+        return None
     down /= np.linalg.norm(down)
     forward = np.cross(lateral, down)
-    if forward[2] > 0:  # ileri = ön kameraya doğru (dünyada −z)
+    # FLAME and VGGT have different forward axes. Orient toward the actual
+    # front camera rather than assuming a particular world z direction.
+    rotation = front.world_to_camera[:, :3].astype(np.float64)
+    camera_center = -rotation.T @ front.world_to_camera[:, 3]
+    if forward @ (camera_center - origin) < 0:
         forward = -forward
     rot = np.stack([lateral, down, forward])
     mouth_down = float(((mouth_r + mouth_l) / 2 - origin) @ down)
