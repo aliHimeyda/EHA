@@ -123,6 +123,21 @@ def export_v20_detail(bundle, result, builder):
     fit = result.fit if result.report.get('editing_proxy') else builder.fitter.realign_geometry(result.fit, template, bundle.flame_bundle)
     transform = next(v.transform for v in fit.views if v.view.slot == 'front')
     surface = bundle.surface
+    from .display_surface import display_mode, finish_display_surface
+    if display_mode() == 'direct':
+        # The person is shown as the V20.2 surface only: no FLAME backing, fused vertex colours.
+        # FLAME stays an invisible edit proxy inside the GLB (nose editor binding).
+        from .nose_silhouette import face_frame
+        frame = face_frame(next(v for v in bundle.views if v.slot == 'front'))
+        verts, cols, finish = finish_display_surface(surface.mesh_vertices, surface.mesh_faces,
+                                                     surface.mesh_colors, frame)
+        faces = np.asarray(surface.mesh_faces)
+        scene, report = photo_scene(bundle, verts, faces, cols, transform.inverse, bundle.segment_categories,
+                                    observed_faces=len(faces), vertex_colors_only=True)
+        report.update(display_mode='direct', display_finish=finish, texture_mode='vertex',
+                      nostrils=surface.stats.get('nostrils'), backing=None,
+                      surface_stage_seconds=surface.stats.get('stage_seconds', {}), proxy=result.report)
+        return bind_detail(result.glb_bytes, scene, report=report)
     observed = transform.inverse(surface.mesh_vertices).astype(np.float32)
     from .backing import fitted_backing
     backing, backing_report = fitted_backing(template,builder.model.faces,observed,surface.mesh_faces)

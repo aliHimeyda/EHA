@@ -2,12 +2,14 @@ import {
   Box3,
   BufferAttribute,
   BufferGeometry,
+  Color,
   Material,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   Object3D,
   Sphere,
+  SRGBColorSpace,
   Texture,
   type InterleavedBufferAttribute,
 } from 'three';
@@ -26,7 +28,7 @@ import {
   type NoseRig,
 } from '@/nose';
 import type { ReconstructionResponse } from '@/services/api/reconstructionApi';
-import { collectDetailBindings, applyDetailDelta, type DetailBinding } from './detailBindings';
+import { collectDetailBindings, applyDetailDelta, type DetailBinding, type DetailShaping } from './detailBindings';
 
 export type InstanceKind = 'original' | 'edited';
 type GeometryListener = () => void;
@@ -89,6 +91,7 @@ export class HeadModelSession {
     const input = extractGeometryInput(head.geometry, metadata);
     const rig = await loadRig();
     const toolWeights = renderWeights(rig, input.renderToTemplate);
+    linearizeVertexColors(gltfScene);
     const detailBindings = collectDetailBindings(gltfScene, input.basePositions.length / 3);
     if (head.userData.eha_edit_proxy && !detailBindings.length) {
       throw new AppError({ code: 'MODEL_LOAD_FAILED', message: 'V20 ayrıntılı yüzey bağlantıları bulunamadı.' });
@@ -173,13 +176,21 @@ export class HeadModelSession {
   apply(parameters: NoseParameters): void {
     if (this.disposed) return;
     try {
+      // Kemersiz vekil önce hesaplanır (editör çıktı tamponunu yeniden kullanır, kopya alınır).
+      const withoutHump = parameters.dorsal_hump < 0 && this.detailBindings.length
+        ? applyNoseParameters(this.editor, { ...parameters, dorsal_hump: 0 }).slice() : null;
       const output = applyNoseParameters(this.editor, parameters);
       const position = this.editedGeometry.getAttribute('position') as BufferAttribute;
       (position.array as Float32Array).set(output);
       position.needsUpdate = true;
       writeNormals(this.editor, this.editedGeometry, output);
-      for (const binding of this.detailBindings) applyDetailDelta(binding,
-        this.originalGeometry.getAttribute('position').array as Float32Array, output);
+      const proxyBase = this.originalGeometry.getAttribute('position').array as Float32Array;
+      const anchors = this.editor.anchorPositions(proxyBase);
+      const shaping: DetailShaping = {
+        withoutHump: withoutHump ?? output, hump: parameters.dorsal_hump,
+        humpDirection: this.editor.frame.humpDirection, nasion: anchors.nasion, noseTip: anchors.nose_tip,
+      };
+      for (const binding of this.detailBindings) applyDetailDelta(binding, proxyBase, output, shaping);
       this.editedGeometry.computeBoundingSphere();
       this.editedGeometry.computeBoundingBox();
       for (const listener of [...this.listeners]) listener();
@@ -312,6 +323,29 @@ function writeNormals(editor: NoseEditor, geometry: BufferGeometry, positions: F
   const normal = geometry.getAttribute('normal') as BufferAttribute;
   editor.computeNormals(positions, normal.array as Float32Array);
   normal.needsUpdate = true;
+}
+
+/**
+ * GLB köşe renkleri (COLOR_0) fotoğraftan gelen sRGB baytlarıdır; three.js bunları doğrusal (linear) okur
+ * ve çıktıda bir kez daha sRGB'ye çevirir, yüz soluk görünür. Bir kez doğrusala çevrilir.
+ */
+function linearizeVertexColors(root: Object3D): void {
+  const color = new Color();
+  root.traverse((object) => {
+    if (!(object instanceof Mesh) || object.userData.ehaColorsLinear) return;
+    const attribute = object.geometry.getAttribute('color');
+    if (!attribute) return;
+    const linear = new Float32Array(attribute.count * attribute.itemSize);
+    for (let i = 0; i < attribute.count; i++) {
+      color.setRGB(attribute.getX(i), attribute.getY(i), attribute.getZ(i), SRGBColorSpace);
+      linear[i * attribute.itemSize] = color.r;
+      linear[i * attribute.itemSize + 1] = color.g;
+      linear[i * attribute.itemSize + 2] = color.b;
+      if (attribute.itemSize === 4) linear[i * 4 + 3] = attribute.getW(i);
+    }
+    object.geometry.setAttribute('color', new BufferAttribute(linear, attribute.itemSize));
+    object.userData.ehaColorsLinear = true;
+  });
 }
 
 /** Fotoğraf dokusu zaten ışık içerdiğinden yüzey mat ve metalsiz çizilir. */
