@@ -21,6 +21,7 @@ export const optionalSlots = (): SourceSlot[] => (config.enableVideo ? ['right_9
 const RULES: { icon: string; text: string }[] = [
   { icon: 'eyeglasses', text: 'Gözlüksüz' },
   { icon: 'face', text: 'Alın açık, saç geride' },
+  { icon: 'sentiment_neutral', text: 'Nötr ifade, ağız kapalı' },
   { icon: 'light_mode', text: 'Yüze önden eşit ışık' },
 ];
 

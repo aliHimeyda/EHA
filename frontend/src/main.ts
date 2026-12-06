@@ -29,12 +29,7 @@ function bootstrap(): void {
 
   router.register(...routes);
   router.onChange(() => modalManager.close());
-  // Fotoğraf stüdyosu (yükleme, kamera ve model hazırlama) koyu zeminde: sayfa geçişindeki solma açık zemini göstermesin.
-  router.onChange((path) => {
-    const studio = path === '/upload' || path === '/camera' || path === '/processing';
-    document.body.classList.toggle('bg-studio-bg', studio);
-    document.body.classList.toggle('bg-light-background', !studio);
-  });
+  // Tüm sayfalar gece stüdyosunda (koyu zemin `main.css` içinde body'de): sayfa geçişindeki solma açık zemin göstermez.
   // Mobil ↔ masaüstü geçişinde sayfa uygun düzenle yeniden kurulur; durum store'da kalır.
   // Kamera sayfası düzenini yalnızca CSS ile uyarlar: telefon döndürülünce çekim oturumu sürer.
   breakpoints.onChange(() => {

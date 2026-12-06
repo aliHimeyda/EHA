@@ -24,14 +24,17 @@
     font-feature-settings: 'kern' 1;
   }
 
+  /* Uygulamanın tamamı gece stüdyosunda: imleç, seçim ve form vurgusu petrol ışıkta. */
   body {
-    caret-color: theme('colors.light-primary');
-    accent-color: theme('colors.light-primary');
+    background-color: theme('colors.studio-bg');
+    color: theme('colors.studio-text');
+    caret-color: theme('colors.stage-accent');
+    accent-color: theme('colors.stage-accent');
   }
 
   ::selection {
-    background: theme('colors.light-secondary-container');
-    color: theme('colors.light-on-secondary-container');
+    background: rgb(124 202 216 / 0.32);
+    color: theme('colors.studio-text');
   }
 
   h1,
@@ -50,20 +53,20 @@
   /* Tarayıcı kaydırma çubukları da paletten */
   * {
     scrollbar-width: thin;
-    scrollbar-color: theme('colors.light-surface-container-highest') transparent;
+    scrollbar-color: theme('colors.studio-line-strong') transparent;
   }
   ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
   }
   ::-webkit-scrollbar-thumb {
-    background: theme('colors.light-surface-container-highest');
+    background: theme('colors.studio-line-strong');
     border: 3px solid transparent;
     border-radius: 9999px;
     background-clip: padding-box;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background-color: theme('colors.light-outline');
+    background-color: theme('colors.studio-faint');
   }
   ::-webkit-scrollbar-track {
     background: transparent;
@@ -85,9 +88,9 @@
     font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 20;
   }
 
-  /* Odak halkası: açık yüzeyde petrol, sahne üzerinde açık petrol */
+  /* Odak halkası: koyu zeminde açık petrol */
   :where(a, button, summary, [tabindex]):focus-visible {
-    @apply outline-none ring-2 ring-light-primary ring-offset-2 ring-offset-light-surface;
+    @apply outline-none ring-2 ring-stage-accent ring-offset-2 ring-offset-studio-bg;
   }
   .on-stage :where(a, button, summary, [tabindex]):focus-visible {
     --tw-ring-color: theme('colors.stage-accent');
@@ -106,10 +109,20 @@
 }
 
 @layer components {
-  /* ---- 3B sahne: üstten düşen yumuşak stüdyo ışığı ---- */
+  /* ---- 3B sahne: gece stüdyosu. Işık tepeden düşer, model ortada hafif aydınlık bir alanda durur. ---- */
   .stage-backdrop {
-    background-color: theme('colors.stage-bg');
-    background-image: radial-gradient(120% 80% at 50% 35%, #263036 0%, rgba(38, 48, 54, 0) 62%);
+    background-color: theme('colors.studio-bg');
+    background-image:
+      radial-gradient(ellipse 52% 46% at 50% 46%, rgb(124 202 216 / 0.06), transparent 72%),
+      radial-gradient(ellipse 70% 46% at 50% -8%, rgb(124 202 216 / 0.12), transparent 70%),
+      radial-gradient(ellipse 120% 80% at 50% 120%, rgb(0 0 0 / 0.55), transparent 60%);
+  }
+  /* Levha içi sahne (karşılaştırma): fotoğraf levhalarıyla aynı malzeme, ortada yumuşak spot. */
+  .studio-pedestal {
+    background-color: theme('colors.studio-plate');
+    background-image:
+      radial-gradient(ellipse 58% 52% at 50% 44%, rgb(255 255 255 / 0.045), transparent 72%),
+      radial-gradient(ellipse 90% 40% at 50% 112%, rgb(0 0 0 / 0.45), transparent 70%);
   }
 
   /* ---- Kaydırıcı ----
@@ -119,9 +132,12 @@
     appearance: none;
     background: transparent;
     cursor: pointer;
-    --track: theme('colors.light-surface-container-highest');
-    --fill: theme('colors.light-primary');
-    --thumb-ring: theme('colors.light-primary');
+    --track: rgb(255 255 255 / 0.12);
+    --fill: theme('colors.stage-accent');
+    --thumb-ring: theme('colors.stage-accent');
+    --thumb-bg: theme('colors.studio-text');
+    --halo: rgb(124 202 216 / 0.16);
+    --halo-strong: rgb(124 202 216 / 0.26);
     /* Dolgu sınırları tutamağın merkeziyle çakışsın: merkez, iz boyunca yarıçap kadar içeriden gezer. */
     --thumb-r: 9px;
     --stop-a: calc(var(--thumb-r) + var(--fill-a, 0.5) * (100% - 2 * var(--thumb-r)));
@@ -134,7 +150,7 @@
     );
   }
   input[type='range'].studio-slider.is-neutral {
-    --thumb-ring: theme('colors.light-outline');
+    --thumb-ring: theme('colors.studio-faint');
   }
   input[type='range'].studio-slider:disabled {
     cursor: not-allowed;
@@ -159,9 +175,9 @@
     width: 18px;
     height: 18px;
     border-radius: 9999px;
-    background: #ffffff;
+    background: var(--thumb-bg);
     border: 2px solid var(--thumb-ring);
-    box-shadow: 0 1px 3px rgb(19 26 30 / 0.22), 0 0 0 0 rgb(14 90 107 / 0);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.5), 0 0 0 0 transparent;
     margin-top: -7px;
     transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms ease-out, border-color 140ms ease-out;
   }
@@ -169,28 +185,28 @@
     width: 14px;
     height: 14px;
     border-radius: 9999px;
-    background: #ffffff;
+    background: var(--thumb-bg);
     border: 2px solid var(--thumb-ring);
-    box-shadow: 0 1px 3px rgb(19 26 30 / 0.22);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.5);
     transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms ease-out;
   }
   input[type='range'].studio-slider:hover::-webkit-slider-thumb {
     transform: scale(1.12);
-    box-shadow: 0 1px 3px rgb(19 26 30 / 0.22), 0 0 0 5px rgb(14 90 107 / 0.12);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.5), 0 0 0 5px var(--halo);
   }
   input[type='range'].studio-slider:hover::-moz-range-thumb {
     transform: scale(1.12);
-    box-shadow: 0 1px 3px rgb(19 26 30 / 0.22), 0 0 0 5px rgb(14 90 107 / 0.12);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.5), 0 0 0 5px var(--halo);
   }
   input[type='range'].studio-slider:active::-webkit-slider-thumb,
   input[type='range'].studio-slider:focus-visible::-webkit-slider-thumb {
     transform: scale(1.12);
-    box-shadow: 0 1px 3px rgb(19 26 30 / 0.22), 0 0 0 6px rgb(14 90 107 / 0.2);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.5), 0 0 0 6px var(--halo-strong);
   }
   input[type='range'].studio-slider:active::-moz-range-thumb,
   input[type='range'].studio-slider:focus-visible::-moz-range-thumb {
     transform: scale(1.12);
-    box-shadow: 0 1px 3px rgb(19 26 30 / 0.22), 0 0 0 6px rgb(14 90 107 / 0.2);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.5), 0 0 0 6px var(--halo-strong);
   }
 
   /* ---- Kaydırıcı: mobil (6px iz, 26px tutamak, tek elle kullanım) ---- */
@@ -207,7 +223,7 @@
     width: 26px;
     height: 26px;
     border-width: 3px;
-    box-shadow: 0 2px 6px rgb(19 26 30 / 0.28);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.55);
     margin-top: -10px;
   }
   input[type='range'].studio-slider.studio-slider--touch::-moz-range-thumb {
@@ -494,6 +510,11 @@
     background-repeat: no-repeat;
     pointer-events: none;
     transition: inset 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 260ms ease-out;
+  }
+
+  /* Sakin köşeler: vurgusuz levhalarda (karşılaştırmada "öncesi"). */
+  .vf-corners--muted {
+    --vf-color: rgb(255 255 255 / 0.26);
   }
 
   /* Boş levha: üzerine gelince yukarıdan aşağı ince bir tarama ışığı geçer. */

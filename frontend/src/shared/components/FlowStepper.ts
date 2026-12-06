@@ -186,7 +186,7 @@ export class FlowStepper extends Component<FlowStepperProps> {
       let numberClass: string;
       let numberContent: Node | string;
       if (isActive && processing) {
-        numberClass = failed ? 'bg-light-error text-white' : 'bg-[color:var(--fs-accent)] text-[color:var(--fs-accent-ink)]';
+        numberClass = failed ? 'bg-studio-warn text-studio-bg' : 'bg-[color:var(--fs-accent)] text-[color:var(--fs-accent-ink)]';
         numberContent = failed ? icon('priority_high', 'text-[14px]') : icon('progress_activity', 'text-[14px] animate-spin');
       } else if (isActive) {
         numberClass = 'bg-[color:var(--fs-accent)] text-[color:var(--fs-accent-ink)] fs-number-active';

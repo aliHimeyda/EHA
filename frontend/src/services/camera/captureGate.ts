@@ -1,5 +1,6 @@
 import { CAPTURE_CONFIG, type CaptureConfig, type GuidedSlot } from './captureConfig';
 import type { HeadPose } from './headPose';
+import type { Blocker } from './occlusion';
 
 /** Bir aşama: açılardan birinin çekimi ya da ön dosyadan geldiyse yalnızca düz bakış ölçümü. */
 export type CaptureStage = GuidedSlot | 'calibrate';
@@ -15,8 +16,8 @@ export interface FrameObservation {
   frameHeight: number;
   /** Bir önceki analiz karesine göre ortalama gri farkı (0–255); ilk karede null. */
   motion?: number | null;
-  /** Çekimi engelleyen kural ihlali (gözlük, kapalı alın); yoksa null. */
-  blocker?: 'glasses' | 'forehead' | null;
+  /** Çekimi engelleyen kural ihlali (gözlük, kapalı alın, nötr olmayan ifade); yoksa null. */
+  blocker?: Blocker | null;
   face: {
     pose: HeadPose;
     box: { x0: number; y0: number; x1: number; y1: number };
@@ -39,7 +40,8 @@ export type GateIssue =
   | 'tilt-more'
   | 'tilt-less'
   | 'glasses'
-  | 'forehead';
+  | 'forehead'
+  | 'expression';
 
 export interface GateState {
   /** Hedefe kalan sorun; yoksa null (bekleme sürüyor ya da tamamlandı). */
@@ -105,6 +107,8 @@ export function issueHint(stage: CaptureStage, issue: GateIssue): string {
       return 'Gözlükle çekim yapılamaz. Gözlüğünüzü çıkarın; çekim kendiliğinden devam eder.';
     case 'forehead':
       return 'Alnınız açık olmalı. Alnınızı kapatan saçı ya da şapkayı kaldırın.';
+    case 'expression':
+      return 'Yüzünüzü gevşetin; ifadeniz nötr olmalı.';
   }
 }
 

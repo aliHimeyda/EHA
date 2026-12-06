@@ -3,6 +3,7 @@ import { AppError } from '@/core/errors';
 import { errorManager } from '@/core/errorManager';
 import { prepareImageFile, prepareVideoFile } from '@/services/media';
 import { checkPhotoRules, type PhotoRuleIssue } from '@/services/camera/photoCheck';
+import { EXPRESSION_COPY } from '@/services/camera/expression';
 import { ZERO_PARAMETERS } from '@/nose';
 import { appStore, emptySlot, initialEditorState, type SlotState, type SlotWarning } from './appState';
 import { cameraBus } from './cameraBus';
@@ -35,13 +36,17 @@ function warningFor(issues: PhotoRuleIssue[]): SlotWarning | null {
           : 'Saç alnı kapatıyor. Saçın geriye alındığı, alnın açık olduğu bir fotoğraf seçin.',
     };
   }
+  const expression = issues.find((issue) => issue.kind === 'expression');
+  if (expression && expression.kind === 'expression') {
+    return { kind: 'expression', title: 'Nötr ifade gerekli', message: EXPRESSION_COPY[expression.expression].file };
+  }
   return null;
 }
 
 export const captureActions = {
   /**
-   * Seçilen dosyayı doğrular, gerekirse dönüştürür ve alana yerleştirir. Fotoğraflarda gözlük ve
-   * kapalı alın kuralı cihazda denetlenir; kamerayla çekilen kareler (`verified`) çekim sırasında
+   * Seçilen dosyayı doğrular, gerekirse dönüştürür ve alana yerleştirir. Fotoğraflarda gözlük,
+   * kapalı alın ve nötr ifade kuralı cihazda denetlenir; kamerayla çekilen kareler (`verified`) çekim sırasında
    * denetlendiği için yeniden denetlenmez.
    */
   async selectFile(slot: SourceSlot, file: File, options: { verified?: boolean } = {}): Promise<void> {

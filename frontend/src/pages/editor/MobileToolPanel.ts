@@ -10,8 +10,8 @@ import { bindToolSlider, paintSliderFill } from '@/shared/components/sliderBindi
 import { formatBound, formatToolValue, zeroLabel, zeroTickPercent } from '@/shared/format';
 
 const PILL = 'shrink-0 px-3.5 py-2 rounded-full font-label text-label-md transition-[background-color,color,transform] duration-state-change active:scale-95';
-const PILL_ACTIVE = `${PILL} bg-light-primary text-light-on-primary font-semibold shadow-btn`;
-const PILL_IDLE = `${PILL} bg-light-surface-container text-light-on-surface-variant`;
+const PILL_ACTIVE = `${PILL} bg-stage-accent text-stage-ink font-semibold`;
+const PILL_IDLE = `${PILL} bg-white/[0.05] ring-1 ring-inset ring-white/[0.08] text-studio-muted`;
 
 /** Mobil alt panel: araç şeridi + tek elle kullanılabilir büyük kaydırıcı. */
 export class MobileToolPanel extends Component<{ actions?: HTMLElement }> {
@@ -40,9 +40,9 @@ export class MobileToolPanel extends Component<{ actions?: HTMLElement }> {
       else if (right > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = right - strip.clientWidth + 16;
     };
 
-    const name = h('span', { class: 'font-label text-label-lg font-semibold text-light-on-surface' });
+    const name = h('span', { class: 'font-label text-label-lg font-medium text-studio-text' });
     const value = h('span', { class: 'font-mono text-mono-md w-20 text-right' });
-    const zeroTick = h('div', { class: 'absolute top-[13px] w-px h-[18px] bg-light-outline -translate-x-1/2 pointer-events-none', 'aria-hidden': 'true' });
+    const zeroTick = h('div', { class: 'absolute top-[13px] w-px h-[18px] bg-white/25 -translate-x-1/2 pointer-events-none', 'aria-hidden': 'true' });
     const slider = h('input', { type: 'range', class: 'studio-slider studio-slider--touch relative z-10 w-full' });
     const minLabel = h('span');
     const zero = h('span');
@@ -55,7 +55,7 @@ export class MobileToolPanel extends Component<{ actions?: HTMLElement }> {
       const current = parameters[activeTool];
       const text = formatToolValue(current, spec.unit);
       value.textContent = text;
-      setClass(value, `font-mono text-mono-md w-20 text-right transition-colors duration-state-change ${current !== 0 ? 'text-light-primary' : 'text-light-on-surface-variant'}`);
+      setClass(value, `font-mono text-mono-md w-20 text-right transition-colors duration-state-change ${current !== 0 ? 'text-stage-accent' : 'text-studio-faint'}`);
       if (Number(slider.value) !== current) slider.value = String(current);
       slider.classList.toggle('is-neutral', current === 0);
       paintSliderFill(slider, spec.min, spec.max, current);
@@ -91,17 +91,17 @@ export class MobileToolPanel extends Component<{ actions?: HTMLElement }> {
       'section',
       {
         'aria-label': 'Aktif burun aracı',
-        class: 'relative bg-light-surface rounded-t-xl shadow-sheet p-4 pt-5 flex flex-col gap-4 z-20',
+        class: 'relative bg-studio-plate rounded-t-2xl ring-1 ring-white/[0.08] shadow-sheet p-4 pt-5 flex flex-col gap-4 z-20',
         style: { paddingBottom: 'max(16px, env(safe-area-inset-bottom))' },
       },
-      h('span', { class: 'absolute top-2 left-1/2 -translate-x-1/2 w-9 h-1 rounded-full bg-light-surface-container-highest', 'aria-hidden': 'true' }),
+      h('span', { class: 'absolute top-2 left-1/2 -translate-x-1/2 w-9 h-1 rounded-full bg-white/[0.14]', 'aria-hidden': 'true' }),
       strip,
       h(
         'div',
-        { class: 'p-4 rounded-lg bg-light-primary-soft border border-light-primary/30' },
+        { class: 'p-4 rounded-xl bg-stage-accent/[0.06] ring-1 ring-inset ring-stage-accent/30' },
         h('div', { class: 'flex items-center justify-between gap-2 mb-2' }, name, value),
         h('div', { class: 'relative py-2' }, zeroTick, slider),
-        h('div', { class: 'flex items-center justify-between text-light-on-surface-variant font-mono text-mono-sm tabular-nums' }, minLabel, zero, maxLabel),
+        h('div', { class: 'flex items-center justify-between text-studio-faint font-mono text-mono-sm tabular-nums' }, minLabel, zero, maxLabel),
       ),
       this.props.actions ?? null,
     );

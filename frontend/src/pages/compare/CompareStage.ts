@@ -31,9 +31,9 @@ export class CompareStage extends Component<{ mode: CompareMode; layout: Layout 
     const after = this.child(new ViewportHost({ mode: 'edited', className: 'absolute inset-0' }));
     before.whenReady((a) => after.whenReady((b) => this.own(linkViewports(a, b))));
 
-    const beforeValue = h('span', { class: 'font-mono text-mono-sm text-stage-muted' });
-    const afterValue = h('span', { class: 'font-mono text-mono-sm text-stage-accent' });
-    const afterMobileLabel = h('span', { class: 'px-2 py-1 rounded bg-stage-accent text-stage-ink font-label text-label-md font-semibold text-center truncate' });
+    const beforeValue = h('span', { class: 'font-mono text-mono-sm tabular-nums text-studio-faint' });
+    const afterValue = h('span', { class: 'font-mono text-mono-sm tabular-nums text-stage-accent' });
+    const afterMobileLabel = h('span', { class: 'font-label text-label-md font-semibold text-stage-accent truncate' });
     this.own(
       appStore.select(
         (s) => compareSummary(s),
@@ -49,46 +49,50 @@ export class CompareStage extends Component<{ mode: CompareMode; layout: Layout 
     if (mobile) {
       return h(
         'section',
-        { 'aria-label': 'Yan yana karşılaştırma', class: 'flex-1 grid grid-cols-2 gap-2.5 items-center' },
+        { 'aria-label': 'Yan yana karşılaştırma', class: 'flex-1 grid grid-cols-2 gap-3 items-center' },
         h(
-          'div',
-          { class: 'bg-stage-surface border border-stage-line rounded-lg p-2 flex flex-col gap-2 animate-slide-in-left' },
-          h('span', { class: 'px-2 py-1 rounded bg-stage-raised text-stage-text font-label text-label-md font-semibold text-center' }, 'Öncesi'),
-          h('div', { class: 'relative w-full aspect-square rounded stage-backdrop overflow-hidden' }, before.element),
+          'figure',
+          { class: 'flex flex-col gap-2 animate-slide-in-left' },
+          plate(before.element, false, 'rounded-xl'),
+          h('figcaption', { class: 'px-0.5 font-label text-label-md font-semibold text-studio-text' }, 'Öncesi'),
         ),
         h(
-          'div',
-          { class: 'bg-stage-surface border border-stage-accent/60 rounded-lg p-2 flex flex-col gap-2 animate-slide-in-right [animation-delay:60ms]' },
-          afterMobileLabel,
-          h('div', { class: 'relative w-full aspect-square rounded stage-backdrop overflow-hidden' }, after.element),
+          'figure',
+          { class: 'flex flex-col gap-2 min-w-0 animate-slide-in-right [animation-delay:60ms]' },
+          plate(after.element, true, 'rounded-xl'),
+          h('figcaption', { class: 'px-0.5 flex min-w-0' }, afterMobileLabel),
         ),
       );
     }
 
+    const caption = (title: string, detail: string, value: HTMLElement, accent: boolean) =>
+      h(
+        'figcaption',
+        { class: 'flex items-baseline justify-between gap-4 px-1' },
+        h(
+          'span',
+          { class: 'flex items-baseline gap-2.5 min-w-0' },
+          accent ? h('span', { class: 'w-1.5 h-1.5 rounded-full bg-stage-accent self-center shrink-0', 'aria-hidden': 'true' }) : null,
+          h('span', { class: 'font-title text-[17px] leading-6 font-medium text-studio-text' }, title),
+          h('span', { class: 'font-body text-body-sm text-studio-muted truncate' }, detail),
+        ),
+        value,
+      );
+
     return h(
       'section',
-      { 'aria-label': 'Yan yana karşılaştırma', class: 'flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-6 max-w-6xl w-full mx-auto items-center py-2' },
+      { 'aria-label': 'Yan yana karşılaştırma', class: 'flex-1 grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8 max-w-[1040px] w-full mx-auto items-center py-2' },
       h(
-        'div',
-        { class: 'bg-stage-surface border border-stage-line rounded-lg p-4 flex flex-col gap-3 shadow-float animate-slide-in-left' },
-        h(
-          'div',
-          { class: 'flex items-center justify-between gap-2' },
-          h('span', { class: 'px-2.5 py-1 rounded bg-stage-raised text-stage-text font-label text-label-md font-semibold border border-stage-line' }, 'Öncesi · Orijinal 3B kafa'),
-          beforeValue,
-        ),
-        h('div', { class: 'relative aspect-square stage-backdrop rounded-md overflow-hidden' }, before.element),
+        'figure',
+        { class: 'flex flex-col gap-3.5 animate-slide-in-left' },
+        plate(before.element, false, 'rounded-2xl'),
+        caption('Öncesi', 'Orijinal 3B kafa', beforeValue, false),
       ),
       h(
-        'div',
-        { class: 'bg-stage-surface border border-stage-accent/60 rounded-lg p-4 flex flex-col gap-3 shadow-float animate-slide-in-right [animation-delay:60ms]' },
-        h(
-          'div',
-          { class: 'flex items-center justify-between gap-2' },
-          h('span', { class: 'px-2.5 py-1 rounded bg-stage-accent text-stage-ink font-label text-label-md font-semibold' }, 'Sonrası · Düzenlenen 3B kafa'),
-          afterValue,
-        ),
-        h('div', { class: 'relative aspect-square stage-backdrop rounded-md overflow-hidden' }, after.element),
+        'figure',
+        { class: 'flex flex-col gap-3.5 animate-slide-in-right [animation-delay:60ms]' },
+        plate(after.element, true, 'rounded-2xl'),
+        caption('Sonrası', 'Düzenlenen 3B kafa', afterValue, true),
       ),
     );
   }
@@ -100,13 +104,13 @@ export class CompareStage extends Component<{ mode: CompareMode; layout: Layout 
     const viewport = this.child(new ViewportHost({ mode: 'wipe', className: 'absolute inset-0' }));
     const box = h('div', {
       class: cx(
-        'relative w-full aspect-square stage-backdrop border border-stage-line rounded-lg shadow-float overflow-hidden select-none animate-rise-in',
-        !mobile && 'max-w-[540px]',
+        'relative w-full aspect-square studio-pedestal ring-1 ring-white/[0.1] rounded-2xl shadow-float overflow-hidden isolate select-none animate-rise-in',
+        !mobile && 'max-w-[560px]',
       ),
     });
 
     const afterLabel = h('span', {
-      class: cx('absolute top-3 right-3 rounded bg-stage-accent text-stage-ink font-label text-label-md font-semibold pointer-events-none', mobile ? 'px-2 py-0.5' : 'px-2.5 py-1'),
+      class: cx('absolute top-3 right-3 z-10 rounded-md bg-stage-accent text-stage-ink font-label text-label-md font-semibold pointer-events-none', mobile ? 'px-2 py-0.5' : 'px-2.5 py-1'),
     });
     this.own(appStore.select((s) => (mobile ? 'Sonrası' : compareSummary(s).afterLabel), (text) => (afterLabel.textContent = text)));
 
@@ -188,7 +192,7 @@ export class CompareStage extends Component<{ mode: CompareMode; layout: Layout 
       viewport.element,
       h(
         'span',
-        { class: cx('absolute top-3 left-3 rounded bg-stage-raised text-stage-text font-label text-label-md font-semibold border border-stage-line pointer-events-none', mobile ? 'px-2 py-0.5' : 'px-2.5 py-1') },
+        { class: cx('absolute top-3 left-3 z-10 rounded-md bg-studio-bg/70 backdrop-blur-md ring-1 ring-white/[0.1] text-studio-text font-label text-label-md font-semibold pointer-events-none', mobile ? 'px-2 py-0.5' : 'px-2.5 py-1') },
         'Öncesi',
       ),
       afterLabel,
@@ -198,11 +202,27 @@ export class CompareStage extends Component<{ mode: CompareMode; layout: Layout 
 
     const content: Node[] = [box];
     if (mobile) {
-      const caption = h('p', { class: 'font-body text-body-sm text-stage-muted mt-3 text-center' });
+      const caption = h('p', { class: 'font-body text-body-sm text-studio-muted mt-3 text-center' });
       this.own(appStore.select((s) => s.view.view, (view) => (caption.textContent = `${viewLabel(view)} · Çizgiyi sürükleyerek farkı inceleyin`)));
       content.push(caption);
     }
 
     return h('section', { 'aria-label': 'Perdeli karşılaştırma', class: cx('flex-1 flex flex-col items-center justify-center', !mobile && 'py-2') }, content);
   }
+}
+
+/** Karşılaştırma levhası: fotoğraf levhalarıyla aynı malzeme ve vizör köşeleri; "sonrası" petrol ışıkta. */
+function plate(viewport: HTMLElement, accent: boolean, radius: string): HTMLElement {
+  return h(
+    'div',
+    {
+      class: cx(
+        'relative w-full aspect-square overflow-hidden isolate studio-pedestal ring-1',
+        radius,
+        accent ? 'ring-stage-accent/40 shadow-[0_28px_60px_-34px_rgb(124_202_216/0.55)]' : 'ring-white/[0.1] shadow-float',
+      ),
+    },
+    viewport,
+    h('span', { class: cx('vf-corners absolute inset-2.5', !accent && 'vf-corners--muted'), 'aria-hidden': 'true' }),
+  );
 }

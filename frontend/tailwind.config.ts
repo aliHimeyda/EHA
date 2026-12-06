@@ -2,7 +2,9 @@ import type { Config } from 'tailwindcss';
 import forms from '@tailwindcss/forms';
 
 /**
- * Tasarım sistemi token'ları — "Klinik stüdyo": porselen paneller, grafit 3B sahne, petrol vurgu, IBM Plex.
+ * Tasarım sistemi token'ları — "Gece stüdyosu": koyu zemin, tepeden düşen yumuşak ışık, ince beyaz çizgiler, petrol vurgu,
+ * vizör köşeleri, IBM Plex. Tüm sayfalar (yükleme, kamera, hazırlama, düzenleme, karşılaştırma, dışa aktar) bu dildedir.
+ * `light-*` token'ları eski açık tema içindir; yeni arayüzde kullanılmaz.
  * Renk, köşe, boşluk, yazı ve hareket değerleri buradan değiştirilir; bileşenlerde ham değer yazılmaz.
  */
 export default {
@@ -27,7 +29,7 @@ export default {
         'stage-muted': '#A9B6BC',
         'stage-accent': '#7CCAD8',
         'stage-ink': '#0B2B33',
-        // Fotoğraf stüdyosu (yükleme ve kamera): gece stüdyosu; ışık yalnızca fotoğrafların üstüne düşer.
+        // Gece stüdyosu (tüm sayfalar): ışık yalnızca fotoğrafların ve 3B modelin üstüne düşer.
         'studio-bg': '#080B0D',
         'studio-plate': '#0F1518',
         'studio-raised': '#151D21',

@@ -8,16 +8,21 @@ import { formatBound, formatToolValue, zeroLabel, zeroTickPercent } from '../for
 import { badge } from '../ui/badge';
 import { bindToolSlider, paintSliderFill } from './sliderBinding';
 
-const CARD_BASE = 'tool-card relative p-3.5 rounded-md border cursor-pointer transition-[background-color,border-color,box-shadow] duration-surface-enter ease-out-expo';
-const CARD_ACTIVE = `${CARD_BASE} border-light-primary bg-light-primary-soft shadow-raised`;
-const CARD_IDLE = `${CARD_BASE} border-light-outline-variant bg-light-surface shadow-card hover:border-light-outline hover:shadow-raised`;
+/**
+ * Gece stüdyosunda araç satırı: kart değil, panelin içinde ince çizgiyle ayrılan satır. Seçili satır
+ * petrol ışıkla belirir (fotoğraf levhalarındaki seçim diliyle aynı).
+ */
+const ROW_BASE =
+  'tool-card relative px-4 pt-3.5 pb-3 rounded-xl cursor-pointer ring-1 ring-inset transition-[background-color,box-shadow] duration-surface-enter ease-out-expo';
+const CARD_ACTIVE = `${ROW_BASE} bg-stage-accent/[0.07] ring-stage-accent/35 shadow-[0_10px_30px_-18px_rgb(124_202_216/0.55)]`;
+const CARD_IDLE = `${ROW_BASE} ring-transparent hover:bg-white/[0.03] hover:ring-white/[0.07]`;
 
-/** Masaüstü araç paneli kartı: etiket, anlık değer, sıfır çizgili kaydırıcı ve uç değerler (F6). */
+/** Masaüstü araç satırı: etiket, anlık değer, sıfır çizgili kaydırıcı ve uç değerler (F6). */
 export class ToolSliderCard extends Component<{ spec: ToolSpec }> {
   protected render(): HTMLElement {
     const { spec } = this.props;
     const value = h('span', { class: 'font-mono text-mono-md tabular-nums w-20 text-right' });
-    const selectedBadge = badge('Seçili', 'secondary', 'px-1.5 py-px rounded font-label text-label-sm uppercase tracking-wide animate-pop-in');
+    const selectedBadge = badge('Seçili', 'studio-accent', 'px-1.5 py-px rounded font-label text-label-sm animate-pop-in');
     const slider = h('input', {
       type: 'range',
       min: spec.min,
@@ -40,14 +45,14 @@ export class ToolSliderCard extends Component<{ spec: ToolSpec }> {
       h(
         'div',
         { class: 'flex items-center justify-between gap-2 mb-1.5' },
-        h('div', { class: 'flex items-center gap-2 min-w-0' }, h('span', { class: 'font-label text-label-lg font-semibold text-light-on-surface truncate' }, spec.label), selectedBadge),
+        h('div', { class: 'flex items-center gap-2 min-w-0' }, h('span', { class: 'font-label text-label-lg font-medium text-studio-text truncate' }, spec.label), selectedBadge),
         value,
       ),
       h(
         'div',
         { class: 'relative pt-1 pb-1.5' },
         h('div', {
-          class: 'absolute top-[5px] w-px h-[14px] bg-light-outline -translate-x-1/2 pointer-events-none',
+          class: 'absolute top-[5px] w-px h-[14px] bg-white/25 -translate-x-1/2 pointer-events-none',
           style: { left: `calc(9px + ${zeroTickPercent(spec) / 100} * (100% - 18px))` },
           'aria-hidden': 'true',
         }),
@@ -55,7 +60,7 @@ export class ToolSliderCard extends Component<{ spec: ToolSpec }> {
       ),
       h(
         'div',
-        { class: 'flex items-center justify-between text-light-on-surface-variant font-mono text-mono-sm tabular-nums' },
+        { class: 'flex items-center justify-between text-studio-faint font-mono text-mono-sm tabular-nums' },
         h('span', null, formatBound(spec.min, spec.unit)),
         h('span', null, zeroLabel(spec.unit)),
         h('span', null, formatBound(spec.max, spec.unit)),
@@ -68,7 +73,7 @@ export class ToolSliderCard extends Component<{ spec: ToolSpec }> {
         (current) => {
           const text = formatToolValue(current, spec.unit);
           value.textContent = text;
-          setClass(value, cx('font-mono text-mono-md tabular-nums w-20 text-right', current !== 0 ? 'text-light-primary' : 'text-light-on-surface-variant'));
+          setClass(value, cx('font-mono text-mono-md tabular-nums w-20 text-right transition-colors duration-state-change', current !== 0 ? 'text-stage-accent' : 'text-studio-faint'));
           if (Number(slider.value) !== current) slider.value = String(current);
           slider.classList.toggle('is-neutral', current === 0);
           paintSliderFill(slider, spec.min, spec.max, current);

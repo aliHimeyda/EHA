@@ -6,6 +6,7 @@ import { CAPTURE_CONFIG, GUIDED_ORDER, isRequiredSlot, type GuidedSlot } from '@
 import { STAGE_INSTRUCTION, issueHint, type CaptureStage, type GateState, type Neutral } from '@/services/camera/captureGate';
 import { initialTargets, nextStage, orderSlots } from '@/services/camera/capturePlan';
 import { FaceCaptureSession, type FrameView, type OcclusionView } from '@/services/camera/captureSession';
+import { EXPRESSION_COPY } from '@/services/camera/expression';
 import { loadFaceLandmarker, type LoadedFaceLandmarker } from '@/services/camera/faceLandmarker';
 import { captureActions } from '@/state/actions';
 import { appStore } from '@/state/appState';
@@ -15,6 +16,7 @@ import { Typewriter } from '@/shared/components/Typewriter';
 import { button, updateButton } from '@/shared/ui/button';
 import { MeshOverlay } from './meshOverlay';
 import { leaveCamera, takeCameraRequest } from './openCamera';
+import { ShutterSound } from './shutterSound';
 
 type Phase = 'choose' | 'starting' | 'live' | 'error';
 
@@ -28,6 +30,10 @@ const ANGLE: Record<GuidedSlot, string> = { front: '0°', right_45: '45°', left
 function blockerCopy(occlusion: OcclusionView): { title: string; hint: string } {
   if (occlusion.blocker === 'glasses') {
     return { title: 'Gözlüğünüzü çıkarın', hint: 'Gözlükle çekim yapılamaz. Çıkardığınızda çekim kendiliğinden devam eder.' };
+  }
+  if (occlusion.blocker === 'expression') {
+    const copy = occlusion.expression ? EXPRESSION_COPY[occlusion.expression] : null;
+    return copy ?? { title: 'Yüzünüzü gevşetin', hint: 'İfadeniz nötr olmalı: gülümsemeyin, ağzınızı kapatın, kaşlarınızı kaldırmayın.' };
   }
   if (occlusion.cover === 'object') {
     return { title: 'Şapkanızı çıkarın', hint: 'Alnınız açık olmalı. Alnınızı kapatan şapkayı ya da bandı çıkarın.' };
@@ -54,6 +60,7 @@ export class CameraCapturePage extends Component {
   private session: FaceCaptureSession | null = null;
   private model: LoadedFaceLandmarker | null = null;
   private mesh: MeshOverlay | null = null;
+  private readonly shutter = new ShutterSound();
   /** Her başlatma denemesinin kimliği: eski denemenin geç gelen sonucu yok sayılır. */
   private attempt = 0;
   private closed = false;
@@ -203,6 +210,7 @@ export class CameraCapturePage extends Component {
     stopStream(this.stream);
     this.stream = null;
     this.video.srcObject = null;
+    this.shutter.close();
   }
 
   private cancel(): void {
@@ -318,6 +326,7 @@ export class CameraCapturePage extends Component {
     this.phase = 'starting';
     this.root().dataset.phase = 'starting';
     this.showLiveLayout();
+    this.shutter.prime();
     this.setLoading('Kamera açılıyor');
     this.setInstruction('Kamera hazırlanıyor', '', 'idle');
 
@@ -500,7 +509,8 @@ export class CameraCapturePage extends Component {
       this.shots.set(stage, { file, url: URL.createObjectURL(file) });
     }
 
-    // Kısa onay: deklanşör ışığı ve "Çekildi"; ardından sonraki açı.
+    // Kısa onay: deklanşör sesi ve ışığı, "Çekildi"; ardından sonraki açı. Düz bakış ölçümü fotoğraf değildir, sessizdir.
+    if (stage !== 'calibrate') this.shutter.play();
     this.flash.style.transitionDuration = '0ms';
     this.flash.style.opacity = stage === 'calibrate' || prefersReducedMotion() ? '0' : '0.5';
     requestAnimationFrame(() => {
@@ -581,7 +591,7 @@ export class CameraCapturePage extends Component {
       tone = 'done';
     } else if (blocked && occlusion) {
       ({ title, hint } = blockerCopy(occlusion));
-      key = `${stage}:block:${blocked}:${occlusion.cover}`;
+      key = `${stage}:block:${blocked}:${blocked === 'expression' ? occlusion.expression : occlusion.cover}`;
       tone = 'warn';
     } else {
       title = STAGE_INSTRUCTION[stage];

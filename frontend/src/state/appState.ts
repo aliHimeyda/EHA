@@ -20,9 +20,9 @@ export interface SlotError {
   message: string;
 }
 
-/** Fotoğraf kuralı uyarısı (dosyadan seçilen fotoğrafta gözlük ya da kapalı alın). */
+/** Fotoğraf kuralı uyarısı (dosyadan seçilen fotoğrafta gözlük, kapalı alın ya da nötr olmayan ifade). */
 export interface SlotWarning {
-  kind: 'glasses' | 'forehead';
+  kind: 'glasses' | 'forehead' | 'expression';
   title: string;
   message: string;
 }

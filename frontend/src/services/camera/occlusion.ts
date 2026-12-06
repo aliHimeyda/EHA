@@ -301,7 +301,9 @@ export function glassesPaint(m: OcclusionMeasure, w: number, h: number): PaintMa
   return paintFromPixels([...hits], w);
 }
 
-export type Blocker = 'glasses' | 'forehead';
+/** Çekimi engelleyen kurallar; öncelik bu sıradadır (gözlük önce söylenir). */
+export type Blocker = 'glasses' | 'forehead' | 'expression';
+const BLOCKERS: readonly Blocker[] = ['glasses', 'forehead', 'expression'];
 
 /**
  * Titremeyi önleyen eşik ve süre: bir sorun `onMs` boyunca sürekli görülünce açılır,
@@ -311,6 +313,7 @@ export class OcclusionTracker {
   private readonly state: Record<Blocker, { active: boolean; since: number | null }> = {
     glasses: { active: false, since: null },
     forehead: { active: false, since: null },
+    expression: { active: false, since: null },
   };
 
   constructor(
@@ -319,7 +322,7 @@ export class OcclusionTracker {
   ) {}
 
   update(time: number, observed: Partial<Record<Blocker, boolean | null>>): Record<Blocker, boolean> {
-    for (const key of ['glasses', 'forehead'] as const) {
+    for (const key of BLOCKERS) {
       const seen = observed[key];
       if (seen == null) continue;
       const s = this.state[key];
@@ -333,7 +336,7 @@ export class OcclusionTracker {
         s.since = null;
       }
     }
-    return { glasses: this.state.glasses.active, forehead: this.state.forehead.active };
+    return { glasses: this.state.glasses.active, forehead: this.state.forehead.active, expression: this.state.expression.active };
   }
 
   reset(): void {

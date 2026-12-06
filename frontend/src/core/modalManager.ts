@@ -37,7 +37,7 @@ class ModalManager {
     if (!this.root) throw new Error('ModalManager.attach çağrılmadı.');
     this.close();
     const overlay = h('div', {
-      class: 'fixed inset-0 bg-light-inverse-surface/55 backdrop-blur-[3px] flex items-center justify-center p-4 z-30 animate-fade-in',
+      class: 'fixed inset-0 bg-black/60 backdrop-blur-[4px] flex items-center justify-center p-4 z-30 animate-fade-in',
       onMousedown: (event: MouseEvent) => {
         if (event.target === overlay) this.close();
       },

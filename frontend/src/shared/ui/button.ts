@@ -28,8 +28,8 @@ const PRESS = 'active:translate-y-px';
 
 const VARIANT: Record<ButtonVariant, string> = {
   primary: `btn-sheen bg-light-primary text-light-on-primary shadow-btn hover:bg-light-primary-container hover:shadow-btn-hover hover:-translate-y-px ${PRESS}`,
-  /** Koyu 3B sahne üzerindeki ikincil eylem */
-  stage: `bg-stage-raised text-stage-text border border-stage-line shadow-float hover:bg-stage-hover hover:border-stage-muted/40 ${PRESS}`,
+  /** Gece stüdyosunda ikincil eylem: ince çizgili, yarı saydam yüzey (3B sahnenin üstünde de okunur). */
+  stage: `bg-white/[0.05] text-studio-text ring-1 ring-inset ring-white/[0.1] backdrop-blur-md hover:bg-white/[0.09] hover:ring-white/[0.18] ${PRESS}`,
   /** Koyu 3B sahne üzerindeki ana eylem */
   accent: `btn-sheen bg-stage-accent text-stage-ink font-semibold shadow-float hover:bg-[#95D6E2] hover:-translate-y-px ${PRESS}`,
   secondary: `bg-light-surface text-light-on-surface border border-light-outline-variant shadow-card hover:border-light-outline hover:bg-light-surface-container-low ${PRESS}`,

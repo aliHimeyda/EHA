@@ -62,6 +62,26 @@ export const CAPTURE_CONFIG = {
    * en çok 0,02 ölçüldü.
    */
   foreheadMaxCover: 0.15,
+  /**
+   * Nötr ifade: MediaPipe ifade katsayıları (0–1). Eşikler 22 nötr ve 27 ifadeli portrede ölçüldü
+   * (nötrde en yüksek → ifadede en düşük): gülümseme (iki yan ortalaması) 0,30 → 0,48; ağız
+   * açıklığı 0,06 → 0,19 (alt dudak inişi 0,11 → 0,33); kaş kaldırma iç 0,41 / dış 0,47 → 0,70 / 0,57;
+   * kaş çatma 0,29 → 0,61; göz kapama (iki göz birden) 0,26 → 0,50. Dudak büzme, burun kırıştırma
+   * ve yanak şişirme nötrde 0,29 / 0 / 0 ölçüldü.
+   */
+  expression: {
+    jawOpen: 0.15,
+    mouthLowerDown: 0.3,
+    smile: 0.4,
+    pucker: 0.5,
+    funnel: 0.35,
+    browInnerUp: 0.6,
+    browOuterUp: 0.5,
+    browDown: 0.55,
+    eyeBlink: 0.5,
+    noseSneer: 0.5,
+    cheekPuff: 0.4,
+  },
   /** Kural ihlali bu süre kesintisiz görülünce uyarı açılır, bu süre görülmeyince kapanır. */
   blockerOnMs: 350,
   blockerOffMs: 600,

@@ -1,10 +1,14 @@
 import type { FaceLandmarker, ImageSegmenter } from '@mediapipe/tasks-vision';
 import type { PhotoSlot } from '@/contracts';
 import { CAPTURE_CONFIG } from './captureConfig';
+import { EXPRESSION_SLOTS, measureExpression, type ExpressionKind } from './expression';
 import { createSegmenter } from './faceLandmarker';
 import { measureOcclusion } from './occlusion';
 
-export type PhotoRuleIssue = { kind: 'glasses' } | { kind: 'forehead'; cover: 'hair' | 'object' };
+export type PhotoRuleIssue =
+  | { kind: 'glasses' }
+  | { kind: 'forehead'; cover: 'hair' | 'object' }
+  | { kind: 'expression'; expression: ExpressionKind };
 
 /** Alın kuralı yalnızca yüzün kameraya dönük olduğu açılarda denetlenir (canlı çekimle aynı). */
 const FOREHEAD_SLOTS: ReadonlySet<PhotoSlot> = new Set(['front', 'right_45', 'left_45']);
@@ -27,6 +31,7 @@ function loadStillModels(): Promise<StillModels> {
       baseOptions: { modelAssetPath: `${base}face_landmarker.task`, delegate },
       runningMode: 'IMAGE' as const,
       numFaces: 1,
+      outputFaceBlendshapes: true,
     });
     let landmarker: FaceLandmarker;
     try {
@@ -44,8 +49,9 @@ function loadStillModels(): Promise<StillModels> {
 }
 
 /**
- * Seçilen fotoğrafta gözlük ve kapalı alın denetimi (cihazda; hiçbir yere gönderilmez). Yüz
- * bulunamazsa ya da modeller yüklenemezse boş döner: o durumları sunucu zaten bildirir.
+ * Seçilen fotoğrafta gözlük, kapalı alın ve nötr ifade denetimi (cihazda; hiçbir yere
+ * gönderilmez). Yüz bulunamazsa ya da yüz modeli yüklenemezse boş döner: o durumları sunucu zaten
+ * bildirir. Bölütleyici yüklenemezse yalnızca ifade denetlenir.
  */
 export function checkPhotoRules(file: Blob, slot: PhotoSlot): Promise<PhotoRuleIssue[]> {
   const run = queue.then(() => check(file, slot));
@@ -58,7 +64,6 @@ export function checkPhotoRules(file: Blob, slot: PhotoSlot): Promise<PhotoRuleI
 
 async function check(file: Blob, slot: PhotoSlot): Promise<PhotoRuleIssue[]> {
   const { landmarker, segmenter } = await loadStillModels();
-  if (!segmenter) return [];
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, CAPTURE_CONFIG.analysisLongEdge / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
@@ -67,8 +72,14 @@ async function check(file: Blob, slot: PhotoSlot): Promise<PhotoRuleIssue[]> {
   canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
 
-  const landmarks = landmarker.detect(canvas).faceLandmarks[0];
+  const detected = landmarker.detect(canvas);
+  const landmarks = detected.faceLandmarks[0];
   if (!landmarks) return [];
+  const issues: PhotoRuleIssue[] = [];
+  const expression = EXPRESSION_SLOTS.has(slot) ? measureExpression(detected.faceBlendshapes?.[0]?.categories) : null;
+  if (expression) issues.push({ kind: 'expression', expression });
+  if (!segmenter) return issues;
+
   let mask: Uint8Array | null = null;
   let width = canvas.width;
   let height = canvas.height;
@@ -80,9 +91,8 @@ async function check(file: Blob, slot: PhotoSlot): Promise<PhotoRuleIssue[]> {
     mask = category.getAsUint8Array().slice();
   });
   const found = mask as Uint8Array | null;
-  if (!found) return [];
+  if (!found) return issues;
   const m = measureOcclusion(found, width, height, landmarks);
-  const issues: PhotoRuleIssue[] = [];
   if (m.glasses >= CAPTURE_CONFIG.glassesMinScore) issues.push({ kind: 'glasses' });
   if (FOREHEAD_SLOTS.has(slot) && m.forehead >= CAPTURE_CONFIG.foreheadMaxCover) issues.push({ kind: 'forehead', cover: m.foreheadCover ?? 'hair' });
   return issues;

@@ -1,6 +1,7 @@
 import type { FrameView, OcclusionView } from '@/services/camera/captureSession';
 import type { LoadedFaceLandmarker } from '@/services/camera/faceLandmarker';
 import { coverTransform, depthBand, faceRelief, type CoverTransform } from '@/services/camera/frameGeometry';
+import { expressionPolygons } from '@/services/camera/expression';
 import type { PaintMask } from '@/services/camera/occlusion';
 
 /** Tüm ağ çizgilerinin kalınlığı (CSS px). */
@@ -22,6 +23,12 @@ const NET_SPACING = 7;
 const ACCENT = '124 202 216';
 const ACCENT_BRIGHT = '190 238 246';
 const WARN = '255 92 82';
+
+/** Uyarı ağının kutusu ve ağı kırpan şekil (`destination-in` ile çizilir). */
+interface WarningShape {
+  rect: { x: number; y: number; w: number; h: number };
+  clip: (ctx: CanvasRenderingContext2D) => void;
+}
 
 /** Derinlik bantları: geride kalan (koyu, soluk) → öne çıkan (açık, parlak). */
 const BANDS = Array.from({ length: 8 }, (_, i) => {
@@ -280,19 +287,15 @@ export class MeshOverlay {
     ctx.globalAlpha = 1;
   }
 
-  /** Kapatan nesnenin üstünde kırmızı, yanıp sönen ağ ve hafif kırmızı dolgu. */
+  /**
+   * Kural ihlalinin üstünde kırmızı, yanıp sönen ağ ve hafif kırmızı dolgu. Gözlük ve alında ağ
+   * kapatan nesnenin piksellerine, ifadede değişen yüz bölgesine (ağız, kaşlar…) kırpılır.
+   */
   private drawWarning(now: number, occlusion: OcclusionView, view: FrameView, t: CoverTransform, width: number, height: number, dpr: number): void {
-    const paint = occlusion.blocker === 'glasses' ? occlusion.glasses : occlusion.forehead;
-    if (!paint) return;
+    const shape = occlusion.blocker === 'expression' ? this.expressionShape(occlusion, view, t) : this.maskShape(occlusion, view, t);
+    if (!shape) return;
     const blink = this.reducedMotion ? 0.9 : 0.35 + 0.65 * (0.5 + 0.5 * Math.cos((2 * Math.PI * now) / BLINK_MS));
-    const rect = this.maskRect(paint, occlusion, view, t);
-
-    const mc = this.maskCanvas;
-    if (mc.width !== paint.width || mc.height !== paint.height) {
-      mc.width = paint.width;
-      mc.height = paint.height;
-    }
-    mc.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(paint.rgba), paint.width, paint.height), 0, 0);
+    const rect = shape.rect;
 
     const nc = this.netCanvas;
     const nctx = this.netCtx;
@@ -339,8 +342,7 @@ export class MeshOverlay {
     nctx.lineWidth = LINE_WIDTH * 1.2;
     nctx.stroke();
     nctx.globalCompositeOperation = 'destination-in';
-    nctx.imageSmoothingEnabled = true;
-    nctx.drawImage(mc, rect.x, rect.y, rect.w, rect.h);
+    shape.clip(nctx);
     nctx.globalCompositeOperation = 'source-over';
 
     const ctx = this.ctx;
@@ -349,6 +351,62 @@ export class MeshOverlay {
     ctx.globalAlpha = blink;
     ctx.drawImage(nc, 0, 0);
     ctx.restore();
+  }
+
+  /** Gözlük / alın: bölütleme maskesinin pikselleri. */
+  private maskShape(occlusion: OcclusionView, view: FrameView, t: CoverTransform): WarningShape | null {
+    const paint = occlusion.blocker === 'glasses' ? occlusion.glasses : occlusion.forehead;
+    if (!paint) return null;
+    const rect = this.maskRect(paint, occlusion, view, t);
+    const mc = this.maskCanvas;
+    if (mc.width !== paint.width || mc.height !== paint.height) {
+      mc.width = paint.width;
+      mc.height = paint.height;
+    }
+    mc.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(paint.rgba), paint.width, paint.height), 0, 0);
+    return {
+      rect,
+      clip: (c) => {
+        c.imageSmoothingEnabled = true;
+        c.drawImage(mc, rect.x, rect.y, rect.w, rect.h);
+      },
+    };
+  }
+
+  /** İfade: değişen yüz bölgesinin çokgenleri (yüz noktalarından, ekran koordinatında). */
+  private expressionShape(occlusion: OcclusionView, view: FrameView, t: CoverTransform): WarningShape | null {
+    const points = view.landmarks;
+    if (!occlusion.expression || !points) return null;
+    const sx = view.videoWidth * t.scale;
+    const sy = view.videoHeight * t.scale;
+    const polygons = expressionPolygons(occlusion.expression, (i) => {
+      const p = points[i];
+      return p ? { x: p.x * sx + t.offsetX, y: p.y * sy + t.offsetY } : null;
+    });
+    if (polygons.length === 0) return null;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    const path = new Path2D();
+    for (const poly of polygons) {
+      poly.forEach((p, i) => {
+        if (i === 0) path.moveTo(p.x, p.y);
+        else path.lineTo(p.x, p.y);
+        x0 = Math.min(x0, p.x);
+        y0 = Math.min(y0, p.y);
+        x1 = Math.max(x1, p.x);
+        y1 = Math.max(y1, p.y);
+      });
+      path.closePath();
+    }
+    return {
+      rect: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 },
+      clip: (c) => {
+        c.fillStyle = '#000';
+        c.fill(path);
+      },
+    };
   }
 
   /** Maske kutusunun ekrandaki yeri (maske, analiz karesiyle aynı en-boy oranındadır). */

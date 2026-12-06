@@ -1,6 +1,6 @@
 import { h, cx } from '@/core/dom';
 
-export type BadgeTone = 'success' | 'error' | 'neutral' | 'secondary' | 'primary';
+export type BadgeTone = 'success' | 'error' | 'neutral' | 'secondary' | 'primary' | 'studio' | 'studio-accent';
 
 const TONES: Record<BadgeTone, string> = {
   success: 'bg-success-container text-on-success-container',
@@ -8,6 +8,9 @@ const TONES: Record<BadgeTone, string> = {
   neutral: 'bg-light-surface-container text-light-on-surface-variant',
   secondary: 'bg-light-secondary-container text-light-on-secondary-container',
   primary: 'bg-light-primary text-light-on-primary',
+  /** Gece stüdyosu: sakin durum ve vurgulu (değişmiş, seçili) durum. */
+  studio: 'bg-white/[0.05] text-studio-muted ring-1 ring-inset ring-white/[0.08]',
+  'studio-accent': 'bg-stage-accent/[0.12] text-stage-accent ring-1 ring-inset ring-stage-accent/30',
 };
 
 /** Durum noktası rengi: metnin yanında rengi tek başına bırakmayan ikinci işaret. */
@@ -17,6 +20,8 @@ const DOTS: Record<BadgeTone, string> = {
   neutral: 'bg-light-outline',
   secondary: 'bg-light-primary',
   primary: 'bg-light-on-primary',
+  studio: 'bg-studio-faint',
+  'studio-accent': 'bg-stage-accent',
 };
 
 export const badgeClass = (tone: BadgeTone, extra = 'px-2 py-0.5 rounded-full font-label text-label-md'): string =>

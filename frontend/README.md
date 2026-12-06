@@ -67,6 +67,9 @@ oluşturulmaz.
 - Çekimler sayfadan çıkılana kadar geçicidir: "Çekimleri kullan" yalnızca bu oturumda çekilenleri
   alanlara yazar, "İptal", Esc ya da geri tuşu hiçbir şeyi değiştirmez. Kamerayla eklenen ek açılar
   yükleme ekranındaki "İsteğe bağlı açılar" bölümünde görünür.
+- Her çekimde kısa bir deklanşör sesi ("tık") çalar ve ekran bir an parlar (`pages/camera/shutterSound.ts`).
+  Ses dosyası yoktur; Web Audio ile üretilen iki kısa, süzülmüş gürültü atımıdır. Düz bakış ölçümü
+  fotoğraf olmadığı için sessizdir. Tarayıcı sesi açmazsa çekim yine sürer.
 - Eski mobil kartlardaki "Fotoğraf çek" (telefonun kendi kamera uygulaması, arka kamera) yeni
   tasarımda yoktur; telefonda da dosya seçimi galeriden ya da sistem seçicisinden yapılır.
 
@@ -101,6 +104,43 @@ böylece baş dönünce yüzle birlikte döner.
   yüzlerde (uzak çekim) denetim güvenilir değildir. Bölütleme modeli yüklenemezse kamera yine
   çalışır, kurallar atlanır ve konsola hata yazılır. Dosyada yüz bulunamazsa uyarı verilmez.
 
+### Nötr ifade kuralı
+
+3B model yüzün gevşek hâlinden kurulur; gülümseme, açık ağız ya da kalkık kaş burun çevresinin
+yüzeyini değiştirir. Bu yüzden ön ve çapraz fotoğraflarda ifade nötr olmalıdır. Denetim cihazda
+yapılır (`services/camera/expression.ts`).
+
+- **Canlı çekimde engeldir.** Ön, düz bakış ve çapraz aşamalarında ifade nötr değilse çekim durur,
+  değişen bölgenin (ağız, kaşlar, gözler, burun, yanaklar) üstüne kırmızı, yanıp sönen ağ çizilir
+  ve talimat ifadeye göre değişir: "Gülümsemeyin", "Ağzınızı kapatın", "Kaşlarınızı indirin",
+  "Kaşlarınızı çatmayın", "Gözlerinizi açın", "Dudaklarınızı gevşetin", "Burnunuzu kırıştırmayın",
+  "Yanaklarınızı şişirmeyin". Yüz gevşeyince çekim kendiliğinden sürer. Öncelik: gözlük > alın >
+  ifade. Profilde ve alt açıda ifade katsayıları güvenilir olmadığı için denetlenmez.
+- **Dosyada uyarıdır.** Ön ve çapraz alanlara seçilen fotoğrafta kart "Nötr ifade gerekli" notunu
+  ve nedenini alır ("Gülümseme algılandı…", "Ağız açık görünüyor…"); model oluşturma engellenmez.
+  Bölütleme modeli yüklenemese de ifade denetlenir.
+
+Yöntem: Face Landmarker'ın ifade katsayıları (blendshape, 0–1; `outputFaceBlendshapes`). Ek model
+yoktur, aynı `face_landmarker.task` kullanılır. Eşikler (`CAPTURE_CONFIG.expression`):
+
+| İfade | Katsayı | Eşik | Nötrde en yüksek | İfadelide en düşük |
+| --- | --- | --- | --- | --- |
+| Açık ağız | `jawOpen` ya da `mouthLowerDown` (iki yan ortalaması) | 0,15 / 0,30 | 0,06 / 0,11 | 0,19 / 0,33 |
+| Gülümseme | `mouthSmile` (iki yan ortalaması) | 0,40 | 0,30 | 0,48 |
+| Büzük dudak | `mouthPucker` ya da `mouthFunnel` | 0,50 / 0,35 | 0,29 / – | – |
+| Kalkık kaş | `browInnerUp` **ve** `browOuterUp` | 0,60 ve 0,50 | 0,41 / 0,47 | 0,70 / 0,57 |
+| Çatık kaş | `browDown` (iki yan ortalaması) | 0,55 | 0,29 | 0,61 |
+| Kapalı göz | `eyeBlink` (iki göz birden) | 0,50 | 0,26 | 0,50 |
+| Burun kırıştırma, yanak şişirme | `noseSneer`, `cheekPuff` | 0,50, 0,40 | 0, 0 | – |
+
+- Ölçüm: 22 nötr ve 27 ifadeli açık lisanslı portre (Wikimedia Commons) ile 3B model görüntüleri.
+  Göz kısma (`eyeSquint`, nötrde 0,86'ya kadar) ve dudak bastırma (`mouthPress`, nötrde 0,66'ya
+  kadar) güvenilir olmadığı için kullanılmaz. Tek göz kırpma ya da tek kaş kaldırma uyarı değildir.
+- Titreme önleme gözlük ve alınla aynıdır (350 ms açılır, 600 ms kapanır); konuşurken anlık ağız
+  hareketleri uyarı açmaz.
+- Sınırlar: çok hafif gülümseme (dudak kenarı hafif yukarı) eşiğin altında kalabilir; heykel ve
+  tablo gibi gerçek olmayan yüzlerde katsayılar düşük çıkar.
+
 **Eşikler** tek yerde: `src/services/camera/captureConfig.ts`. Özet: ön ±8°; çaprazlar nötr bakışa
 göre 35–55°, 500 ms bekleme; alt açı nötre göre 28–50° yukarı (sapma ≤12°); eğiklik, hız, netlik,
 analiz hızı ~12/sn, uzun kenar 640 px.
@@ -134,7 +174,7 @@ Model dosyası `public/mediapipe/face_landmarker.task` içindedir (3 758 596 bay
 `vite.config.ts` içindeki `eha-mediapipe-wasm` eklentisi onları geliştirmede doğrudan
 `node_modules/@mediapipe/tasks-vision/wasm` klasöründen sunar, derlemede `dist/mediapipe/wasm/` altına
 yazar. Hiçbir dosya CDN'den inmez; çevrimdışı demoda çalışır. Kitaplık, modeller ve WASM yalnızca
-"Kamerayla çek" açılınca ya da bir fotoğraf seçilince (gözlük / alın denetimi) yüklenir.
+"Kamerayla çek" açılınca ya da bir fotoğraf seçilince (gözlük / alın / ifade denetimi) yüklenir. İfade katsayıları aynı `face_landmarker.task` içindedir; ek dosya inmez.
 
 **Telefonda:** tarayıcılar kamerayı yalnızca güvenli bağlantıda (HTTPS ya da `localhost`) açar.
 `http://<bilgisayar-ip>:5173` üzerinden açılan kamera sayfası "Güvenli bağlantı gerekli" der ve
@@ -148,7 +188,7 @@ yolundan Vite vekiline gider; FastAPI için ayrı tünel ya da CORS ayarı gerek
 adınız için `DEV_ALLOWED_HOSTS` kullanın. Ücretsiz planda ilk açılışta ngrok'un uyarı sayfası
 çıkar; "Visit Site" ile geçilir.
 
-Birim testleri: `npm test` (Vitest; poz ayrıştırma, çekim kapısı (profil ve alt açı dahil), plan, kırpma dönüşümü, netlik, yüz kabartması, gözlük / alın ölçümü ve uyarı boyaması, engellerin çekimi durdurması).
+Birim testleri: `npm test` (Vitest; poz ayrıştırma, çekim kapısı (profil ve alt açı dahil), plan, kırpma dönüşümü, netlik, yüz kabartması, gözlük / alın ölçümü ve uyarı boyaması, nötr ifade ölçümü ve bölgesi, engellerin çekimi durdurması).
 
 ## Alperen'in modülü
 

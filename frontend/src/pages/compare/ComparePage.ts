@@ -4,7 +4,6 @@ import { breakpoints } from '@/core/breakpoint';
 import { h, icon, setClass } from '@/core/dom';
 import { compareActions } from '@/state/actions';
 import { appStore } from '@/state/appState';
-import { ambientBackdrop } from '@/shared/components/AmbientBackdrop';
 import { FlowStepper } from '@/shared/components/FlowStepper';
 import { ViewSelector } from '@/shared/components/ViewSelector';
 import { button } from '@/shared/ui/button';
@@ -51,10 +50,10 @@ export class ComparePage extends Component {
           { mode: 'wipe', label: 'Perdeli', icon: 'compare' },
         ];
 
-    const base = 'relative z-10 inline-flex items-center justify-center gap-1.5 rounded font-label text-label-md transition-colors duration-state-change';
+    const base = 'relative z-10 inline-flex items-center justify-center gap-1.5 rounded-md font-label text-label-md transition-colors duration-state-change';
     const styles = {
       active: `${base} ${mobile ? 'py-2' : 'px-3 py-1.5'} text-stage-ink font-semibold`,
-      idle: `${base} ${mobile ? 'py-2' : 'px-3 py-1.5'} text-stage-muted hover:text-stage-text hover:bg-stage-hover`,
+      idle: `${base} ${mobile ? 'py-2' : 'px-3 py-1.5'} text-studio-muted hover:text-studio-text hover:bg-white/[0.06]`,
     };
 
     const buttons = tabs.map((tab) =>
@@ -66,12 +65,12 @@ export class ComparePage extends Component {
         role: 'tablist',
         'aria-label': 'Karşılaştırma biçimi',
         class: mobile
-          ? 'relative flex-1 grid grid-cols-2 p-1 rounded-md bg-stage-raised border border-stage-line shadow-float'
+          ? 'relative flex-1 grid grid-cols-2 p-1 rounded-lg bg-studio-raised/80 backdrop-blur-xl ring-1 ring-white/[0.08] shadow-float'
           : 'relative inline-flex items-center gap-0.5',
       },
       buttons,
     );
-    const indicator = slidingIndicator(list, 'rounded bg-stage-accent');
+    const indicator = slidingIndicator(list, 'rounded-md bg-stage-accent');
     this.own(indicator.dispose);
 
     this.own(
@@ -88,7 +87,7 @@ export class ComparePage extends Component {
   }
 
   private summaryChip(text: (s: ReturnType<typeof appStore.get>) => string, extra: string): HTMLElement {
-    const chip = h('span', { class: `rounded-full bg-stage-raised border border-stage-line text-stage-accent font-label text-label-md tabular-nums ${extra}` });
+    const chip = h('span', { class: `rounded-full bg-stage-accent/[0.1] ring-1 ring-inset ring-stage-accent/30 text-stage-accent font-label text-label-md tabular-nums ${extra}` });
     this.own(
       appStore.select(text, (value) => {
         chip.textContent = value;
@@ -101,17 +100,16 @@ export class ComparePage extends Component {
 
   private renderDesktop(): HTMLElement {
     this.stageHost = h('div', { class: 'flex-1 flex flex-col min-h-0' });
-    const divider = () => h('span', { class: 'w-px h-6 bg-stage-line shrink-0', 'aria-hidden': 'true' });
+    const divider = () => h('span', { class: 'w-px h-6 bg-white/[0.1] shrink-0', 'aria-hidden': 'true' });
 
     return h(
       'main',
-      { class: 'on-stage stage-backdrop relative isolate min-h-screen flex flex-col gap-4 p-4 lg:p-6' },
-      ambientBackdrop({ tone: 'dark', placement: 'absolute' }),
+      { class: 'studio-ground on-stage relative isolate min-h-screen flex flex-col gap-5 p-4 lg:p-6 text-studio-text' },
       h('div', { class: 'flex justify-center' }, this.child(new FlowStepper({ active: '/compare', tone: 'dark' })).element),
       h(
         'div',
-        { class: 'flex flex-col items-center gap-2 text-center animate-rise-in [animation-delay:60ms]' },
-        h('h1', { class: 'font-headline text-headline-md text-stage-text' }, 'Öncesi / Sonrası Karşılaştırması'),
+        { class: 'mt-4 flex flex-col items-center gap-3 text-center animate-rise-in [animation-delay:60ms]' },
+        h('h1', { class: 'font-display font-medium text-[34px] leading-[40px] tracking-[-0.03em] text-studio-text' }, 'Öncesi / Sonrası Karşılaştırması'),
         this.summaryChip((s) => compareSummary(s).header, 'px-3 py-1'),
       ),
       this.stageHost,
@@ -121,7 +119,7 @@ export class ComparePage extends Component {
         { class: 'flex justify-center animate-rise-in [animation-delay:160ms]' },
         h(
           'div',
-          { class: 'flex flex-wrap items-center justify-center gap-2 p-1.5 rounded-lg bg-stage-raised border border-stage-line shadow-float' },
+          { class: 'flex flex-wrap items-center justify-center gap-2 p-1.5 rounded-xl bg-studio-raised/80 backdrop-blur-xl ring-1 ring-white/[0.08] shadow-float' },
           this.modeTabs(false),
           divider(),
           this.child(new ViewSelector({ variant: 'dock', label: 'Karşılaştırma kamera açısı' })).element,
@@ -130,8 +128,8 @@ export class ComparePage extends Component {
             variant: 'accent',
             icon: 'download',
             label: 'Dışa aktar',
-            labelClass: 'font-label text-label-md',
-            className: 'px-4 py-1.5',
+            labelClass: 'font-label text-label-md font-semibold',
+            className: 'px-4 py-1.5 rounded-md',
             onClick: () => openExportModal('Karşılaştırmaya dön'),
           }),
         ),
@@ -146,11 +144,10 @@ export class ComparePage extends Component {
 
     return h(
       'div',
-      { class: 'bg-stage-bg' },
+      { class: 'studio-ground on-stage text-studio-text' },
       h(
         'main',
-        { class: 'on-stage stage-backdrop relative isolate min-h-[100dvh] flex flex-col gap-3 max-w-md mx-auto px-4 pt-3', style: { paddingBottom: 'max(16px, env(safe-area-inset-bottom))' } },
-        ambientBackdrop({ tone: 'dark', placement: 'absolute' }),
+        { class: 'relative isolate min-h-[100dvh] flex flex-col gap-3 max-w-md mx-auto px-4 pt-3', style: { paddingBottom: 'max(16px, env(safe-area-inset-bottom))' } },
         h('div', { class: 'flex justify-center' }, this.child(new FlowStepper({ active: '/compare', tone: 'dark', compact: true })).element),
         h('div', { class: 'flex items-center gap-2 animate-rise-in [animation-delay:60ms]' }, this.modeTabs(true), this.summaryChip((s) => compareSummary(s).compact, 'px-3 py-2 whitespace-nowrap')),
         this.stageHost,
@@ -159,7 +156,8 @@ export class ComparePage extends Component {
           variant: 'accent',
           icon: 'download',
           label: 'Dışa aktar',
-          className: 'w-full px-4 py-3 rounded-md',
+          labelClass: 'font-label text-[15px] leading-5 font-semibold',
+          className: 'w-full px-4 py-3.5 rounded-lg',
           onClick: () => openExportModal('Karşılaştırmaya dön'),
         }),
       ),

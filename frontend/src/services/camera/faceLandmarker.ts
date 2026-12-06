@@ -41,7 +41,8 @@ async function load(): Promise<LoadedFaceLandmarker> {
     baseOptions: { modelAssetPath: `${base}face_landmarker.task`, delegate },
     runningMode: 'VIDEO',
     numFaces: 1,
-    outputFaceBlendshapes: false,
+    // İfade katsayıları: nötr ifade kuralı (gülümseme, açık ağız, kalkık kaş…).
+    outputFaceBlendshapes: true,
     outputFacialTransformationMatrixes: true,
     minFaceDetectionConfidence: 0.5,
     minFacePresenceConfidence: 0.5,
