@@ -30,6 +30,7 @@ class FusionConfig:
     outlier_neighbors: int = 20
     outlier_std_ratio: float = 2.0
     poisson_depth: int = 8               # 9: daha çok delik ve 4-5 kat yavaş (kisi3: açık kenar %1.5 → %0.2)
+    poisson_threads: int = -1            # A/B runner uses 1 to reduce parallel Poisson variation
     mesh_density_quantile: float = 0.02  # Poisson'un düşük yoğunluklu (uydurulmuş) bölgeleri atılır
     mesh_max_dist_frac: float = 0.05     # noktalara bu uzaklıktan (çap oranı) uzak yüzey atılır
     mesh_max_triangles: int = 300_000
@@ -251,10 +252,36 @@ def fuse_head(bundle: VggtBundle, model_images: np.ndarray, cfg: FusionConfig | 
     return fused
 
 
+def sample_surface(vertices, faces, colors, reference_points, reference_ids, count):
+    """Üçgen alanlarına göre düzenli örnekle, renkleri yüzeyden ve görünüm etiketlerini en yakın girdiden al."""
+    import open3d as o3d
+
+    triangles = vertices[faces]
+    edge_a, edge_b = triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
+    areas = np.linalg.norm(np.cross(edge_a, edge_b), axis=1)
+    cumulative = np.cumsum(areas, dtype=np.float64)
+    if not len(cumulative) or not np.isfinite(cumulative[-1]) or cumulative[-1] <= 0 or count <= 0:
+        raise ValueError("Nokta örneklemek için geçerli yüzey gerekli")
+    rng = np.random.default_rng(8)
+    sample = (np.arange(count) + rng.random(count)) * cumulative[-1] / count
+    ids = np.searchsorted(cumulative, sample, side="right")
+    u, v = rng.random((2, count), dtype=np.float32)
+    root = np.sqrt(u)
+    weights = np.stack((1 - root, root * (1 - v), root * v), axis=1)
+    points = np.einsum("ni,nij->nj", weights, triangles[ids]).astype(np.float32)
+    rgb = np.rint(np.einsum("ni,nij->nj", weights, colors[faces[ids]])).astype(np.uint8)
+    knn = o3d.core.nns.NearestNeighborSearch(o3d.core.Tensor(reference_points))
+    knn.knn_index()
+    nearest, _ = knn.knn_search(o3d.core.Tensor(points), 1)
+    return points, rgb, reference_ids[nearest.numpy()[:, 0]]
+
+
 def _poisson_mesh(fused: FusedHead, pcd, cfg: FusionConfig) -> None:
     import open3d as o3d
 
-    mesh, densities = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(pcd, depth=cfg.poisson_depth)
+    mesh, densities = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(
+        pcd, depth=cfg.poisson_depth, n_threads=cfg.poisson_threads
+    )
     densities = np.asarray(densities)
     drop = densities < np.quantile(densities, cfg.mesh_density_quantile)
     vertices = o3d.geometry.PointCloud(mesh.vertices)
