@@ -60,6 +60,12 @@ class ReconstructionConfig:
     # tek kutu; ana nokta merkezde kalır, iç parametreler ortak), "full" (kırpma yok).
     crop_mode: str = "head"
     shared_crop_margin: float = 1.1
+    # v4 ayrıntı geçişi (reconstruct_face_detail): bu görünümler yüz kutusundan dar kırpılıp ikinci kez çalıştırılır.
+    # Ana geçişte açılmaz: ön dar, profiller geniş kırpılınca profiller oturmuyor (kisi6 profil boşluğu %32 → %69-88).
+    detail_face_crop: bool = False
+    detail_face_crop_slots: tuple[str, ...] = ("front", "right_45", "left_45")
+    detail_face_crop_scale: float = 1.5
+    detail_max_rotation_deg: float = 8.0   # ayrıntı geçişi aynı ön kamerayı görür: büyük dönüş = hatalı oturma
 
     # "auto": 7 GB altı VRAM'de aggregator bfloat16 ağırlıkla tutulur; 8 GB RTX 4060'ta fp32 sığar.
     aggregator_weight_dtype: str = "auto"  # "auto" | "float32" | "bfloat16"

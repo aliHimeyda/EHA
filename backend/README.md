@@ -75,6 +75,24 @@ Görüntüleyici `out\deneme\head_360.html` yazar ("Noktalar / Yüzey / Gölgeli
 
 Ölçümler ve bilinen sınırlar: `docs/reconstruction/acik_konular_ve_bulgular.md`.
 
+## Yerel sürüm karşılaştırma arayüzü
+
+Repo kökünde, yukarıdaki kurulumla birlikte çalıştır:
+
+```powershell
+.venv\Scripts\python.exe tools\reconstruction\arayuz\web_app.py
+```
+
+Tarayıcıda http://127.0.0.1:8770/ açılır. Ön ve iki 45° fotoğraf zorunlu. İki 90° ve alttan fotoğraf isteğe bağlı. Fotoğraf ve sonuçlar yerelde, `out/arayuz/` altında kalır.
+
+v10 her iki yan profille burun derinliğini ayrı değerlendirir, alttan görüntüden burun deliği ayrıntısını uygular ve noktaları sonuç yüzeyinden örnekler.
+
+v11, v3 burun ucunu korur ve kemeri yalnız iki profil uyuştuğunda düzeltir. Alttan fotoğraftaki delikleri tek bir yerel doku olarak aktarır.
+
+v12, yan profilde örtülen kulak noktalarını ayıklar ve saç, arka ve alt açıklıklar için komşu yüzeye bağlı yaklaşık bir ağ oluşturur. Görülmeyen arka yüzey ve boyun, ölçülmüş anatomi değildir.
+
+v13–v17.3 ara sürümlerdir (burun sırtı, kanatlar, burun altı denemeleri). v20 en güncel olanıdır. Burun kökü, sırtı ve ucu iki 90° profile oturtulur. Ucun önden alta dönen kavisi iki profil aynı yönü gösterdiğinde, sınırlı ve yumuşatılmış biçimde düzeltilir. Burun altı katlanmasız düz bir zar olarak gerilir. Burun-dudak arasındaki çentik yumuşatılır. Delikler alttan fotoğraftaki biçimiyle oyulur; fotoğrafta koyu kalan delik alanı da oyulur. Önden görülen yüzeye dokunulmaz.
+
 ## FLAME + V12 kontrollü entegrasyonu
 
 V12 postprocess kaynakları `06e92b8` commit'inden alınmıştır. FLAME sözleşmesi,
@@ -187,4 +205,3 @@ mevcut anchor'lar ve iki bagimsiz profil kontrolu gecilmeden uygulanmaz.
 Raporlanan piksel hatalari giris goruntusu uyumudur, anatomik dogruluk degildir.
 `render_glb_preview.py <GLB> --output <klasor>` on/profil/arka denetim resimleri
 uretir. Kafa arkasi fotografi olmadan, arka kafa FLAME onculu olarak kalir.
-

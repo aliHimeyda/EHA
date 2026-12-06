@@ -1,3 +1,12 @@
+"""Yerel arayüz: fotoğrafları yükle, seçilen sürümleri çalıştır, 3B sonucu aç.
+
+Yalnız bu bilgisayarda çalışır (127.0.0.1). Ek paket gerekmez. Fotoğraflar ve sonuçlar `out/arayuz/<iş>/` altına yazılır.
+İşler GPU'yu paylaştığı için sırayla çalışır.
+
+Başlatma (Windows host, repo kökünde):  .venv\\Scripts\\python.exe tools\\reconstruction\\arayuz\\web_app.py
+Sonra tarayıcıda: http://127.0.0.1:8770
+"""
+
 from __future__ import annotations
 
 import base64
@@ -19,7 +28,7 @@ OUT = DEV / "out" / "arayuz"
 PYTHON = Path(sys.executable)
 PORT = 8770
 SLOTS = ("front", "right_45", "left_45", "right_90", "left_90", "below")
-VERSIONS = ('v3', 'v10', 'v11', 'v12')
+VERSIONS = ("v3", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16", "v17", "v17.2", "v17.3", "v20")
 EXT = {"image/jpeg": ".jpg", "image/png": ".png"}
 MAX_PHOTO_BYTES = 30 * 1024 * 1024
 
