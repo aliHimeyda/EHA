@@ -102,28 +102,24 @@ def export_v20_detail(bundle, result, builder):
     template = np.zeros((builder.config.template_vertex_count,3))
     np.add.at(template, mapping, render)
     template /= np.bincount(mapping, minlength=len(template))[:,None]
-    fit = builder.fitter.realign_geometry(result.fit, template, bundle.flame_bundle)
+    fit = result.fit if result.report.get('editing_proxy') else builder.fitter.realign_geometry(result.fit, template, bundle.flame_bundle)
     transform = next(v.transform for v in fit.views if v.view.slot == 'front')
     surface = bundle.surface
     observed = transform.inverse(surface.mesh_vertices).astype(np.float32)
-    source_mesh = trimesh.Trimesh(observed, surface.mesh_faces, process=False)
-    ray = o3d.t.geometry.RaycastingScene()
-    ray.add_triangles(o3d.core.Tensor(observed), o3d.core.Tensor(surface.mesh_faces.astype(np.uint32)))
-    hit = ray.compute_closest_points(o3d.core.Tensor(template.astype(np.float32)))
-    q, tri = hit['points'].numpy(), hit['primitive_ids'].numpy()
-    normal = source_mesh.face_normals[tri]
-    blend = np.clip((template[:,1]+.13)/.045,0,1)
-    support = template+(q-.003*normal-template)*blend[:,None]
-    faces = builder.model.faces
-    center = template[faces].mean(axis=1); tip = template[3564]
-    nasal = ((np.abs(center[:,0]-tip[0])<.04)&(center[:,1]>tip[1]-.04)&(center[:,1]<tip[1]+.06)&(center[:,2]>tip[2]-.04))
-    support_faces = faces[~nasal] + len(surface.mesh_vertices)
-    skin = np.median(surface.mesh_colors, axis=0).astype(np.uint8)
+    from .backing import fitted_backing
+    backing, backing_report = fitted_backing(template,builder.model.faces,observed,surface.mesh_faces)
+    support, support_faces = backing.vertices,backing.faces+len(surface.mesh_vertices)
+    cheek = ((np.abs(observed[:,0])>.025)&(observed[:,1]>-.065)&(observed[:,1]<.025)&(observed[:,2]>.005))
+    skin = np.median(surface.mesh_colors[cheek] if cheek.any() else surface.mesh_colors,axis=0).astype(np.uint8)
     world = np.concatenate([surface.mesh_vertices, transform.apply(support)])
     all_faces = np.concatenate([surface.mesh_faces, support_faces])
     colors = np.concatenate([surface.mesh_colors[:,:3], np.tile(skin,(len(support),1))])
     scene, report = photo_scene(bundle, world, all_faces, colors, transform.inverse,
-        bundle.segment_categories, observed_faces=len(surface.mesh_faces))
+        bundle.segment_categories, observed_faces=len(surface.mesh_faces),
+        camera_overrides=surface.stats.get('nose_relief',{}).get('texture_cameras',{}))
     report['nostrils'] = surface.stats.get('nostrils')
     report['estimated_patches_are_not_measured_anatomy'] = True
+    report['backing'] = backing_report
+    report['surface_stage_seconds'] = surface.stats.get('stage_seconds',{})
+    report['proxy'] = result.report
     return bind_detail(result.glb_bytes, scene, report=report)

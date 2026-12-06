@@ -161,8 +161,10 @@ def _nose_rows(cam: Camera, frame: NS.FaceFrame, lo: int, hi: int) -> tuple[int,
 
 
 def _model_extreme(uv: np.ndarray, side: float, lo: int, hi: int) -> np.ndarray:
-    rows = np.round(uv[:, 1]).astype(int)
-    ok = (rows >= lo) & (rows < hi) & np.isfinite(uv[:, 0])
+    finite = np.isfinite(uv).all(axis=1)
+    in_band = finite & (uv[:,1] >= lo-1)&(uv[:,1] <= hi+1)
+    rows = np.rint(np.where(in_band, uv[:,1], lo-1)).astype(np.int64)
+    ok = finite & (rows >= lo) & (rows < hi)
     ext = np.full(hi - lo, -np.inf)
     np.maximum.at(ext, rows[ok] - lo, side * uv[ok, 0])
     return ext
@@ -174,7 +176,7 @@ def _photo_extreme(photo: _Photo, side: float, lo: int, hi: int) -> tuple[np.nda
     cols = np.arange(w)[None, :] * side
     band = photo.head[lo:hi]
     ext = np.where(band, cols, -np.inf).max(1)
-    idx = np.where(np.isfinite(ext), (ext * side).astype(int), 0)
+    idx = np.rint(np.where(np.isfinite(ext), ext * side, 0)).astype(np.int64)
     skin = np.isin(photo.cats[np.arange(lo, hi), np.clip(idx, 0, w - 1)], SKIN_CATEGORIES) & np.isfinite(ext)
     return ext, skin
 
@@ -217,7 +219,7 @@ def refine_profile_camera(view: ViewObservation, categories: np.ndarray, model_p
         T[:3, 3] = center - R @ center + np.asarray(p[3:]) * io
         return T
 
-    def loss(p):
+    def uncached_loss(p):
         T = transform(p)
         uv, _ = cam.project(pts @ T[:3, :3].T + T[:3, 3])
         m = _model_extreme(uv, side, lo, hi)
@@ -227,6 +229,15 @@ def refine_profile_camera(view: ViewObservation, categories: np.ndarray, model_p
         r = np.abs(p_ext[ok] - m[ok])
         r = np.sort(r)[: max(int(0.8 * len(r)), 1)]  # en kötü %20 satır (kulak, sakal kenarı) sayılmaz
         return float(r.mean()) / io_px
+
+    losses = {}
+    requests = 0
+    def loss(p):
+        nonlocal requests
+        requests += 1
+        key = tuple(p)
+        if key not in losses:losses[key] = uncached_loss(p)
+        return losses[key]
 
     p = np.zeros(6)
     step = np.array([4.0, 4.0, 4.0, 0.08, 0.08, 0.08])
@@ -250,7 +261,8 @@ def refine_profile_camera(view: ViewObservation, categories: np.ndarray, model_p
     T = transform(p)
     report = {"loss_before_io": round(before, 4), "loss_after_io": round(best, 4),
               "rotation_deg": [round(float(x), 2) for x in p[:3]],
-              "shift_io": [round(float(x), 3) for x in p[3:]]}
+                "shift_io": [round(float(x), 3) for x in p[3:]],
+                "evaluations":len(losses),"cached_evaluations":requests-len(losses)}
     if not best < before:
         return np.eye(4), {**report, "status": "no_gain"}
     return T, {**report, "status": "applied"}

@@ -5,3 +5,4 @@
 # Hüsna'nın FLAME HeadBuilder'ı
 scipy
 trimesh
+threadpoolctl>=3.1

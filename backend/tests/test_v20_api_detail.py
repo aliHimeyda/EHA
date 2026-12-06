@@ -43,7 +43,7 @@ def test_team_factory_defaults_to_v20_raw_landmarks(monkeypatch):
     seen = {}
     def service(config, **kwargs):seen.update(kwargs); return object()
     monkeypatch.setattr(service_module, 'VggtOmegaService', service)
-    monkeypatch.setattr(builder_module, 'HeadBuilder', lambda config: object())
+    monkeypatch.setattr(builder_module, 'HeadBuilder', lambda config: SimpleNamespace(build_edit_proxy_with_report=lambda b:None))
     wrapper, _ = create_team_pipeline(Settings())
     assert wrapper.surface_version == 'v20'
     assert seen['flame_compatible_landmarks'] is False

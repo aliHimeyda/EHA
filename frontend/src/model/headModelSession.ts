@@ -323,6 +323,7 @@ function tuneMaterials(root: Object3D): void {
         material.metalness = 0;
         material.roughness = Math.max(material.roughness, 0.85);
         material.envMapIntensity = 0;
+        if (material.map) material.map.anisotropy = 8;
         material.needsUpdate = true;
       }
     }
