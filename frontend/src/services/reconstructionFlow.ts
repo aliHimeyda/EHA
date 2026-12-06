@@ -9,6 +9,7 @@ import { appStore, initialStages, type ReconstructionState, type StageId, type S
 import { canStartReconstruction } from '@/state/selectors';
 import { requestReconstructionWithProgress, type ReconstructionPhase } from './api/reconstructionApi';
 import { config } from '@/config';
+import { getDisplayMode, setDisplayMode } from './displayMode';
 
 let controller: AbortController | null = null;
 
@@ -65,6 +66,7 @@ export async function startReconstruction(): Promise<void> {
   try {
     const result = await requestReconstructionWithProgress(files, {
       signal: current.signal,
+      displayMode: getDisplayMode(),
       onPhase: (phase) => {
         if (controller === current) setStages(PHASE_STAGES[phase]);
       },
@@ -72,6 +74,7 @@ export async function startReconstruction(): Promise<void> {
     if (controller !== current) return;
     setStages({ check: 'done', geometry: 'done', texture: 'done', editor: 'active' });
     setReconstruction({ reconstructionId: result.reconstructionId });
+    if (result.displayMode) setDisplayMode(result.displayMode); // seçici bu modelin gerçek modunu göstersin
 
     const session = await HeadModelSession.create(result);
     if (controller !== current) {

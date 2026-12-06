@@ -34,3 +34,13 @@ def test_skin_evening_changes_lightness_only_on_skin():
     before = colors[skin_idx].mean(1); after = out[skin_idx].astype(float).mean(1)
     assert after.std() < before.std()
     assert report['mean_abs_dL_skin'] > 0
+
+
+def test_display_mode_override_is_scoped(monkeypatch):
+    from backend.reconstruction.display_surface import display_mode, display_mode_override
+    monkeypatch.setenv('EHA_DISPLAY', 'flame')
+    with display_mode_override('remesh'):
+        assert display_mode() == 'remesh'
+    assert display_mode() == 'flame'
+    with display_mode_override('bogus'):
+        assert display_mode() == 'flame'

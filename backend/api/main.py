@@ -37,7 +37,7 @@ def create_app(settings: Settings | None = None, pipeline: ReconstructionPipelin
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
         # Farklı origin'den çağrılırsa tarayıcı kimlik başlığını okuyabilsin (§2).
-        expose_headers=["X-Reconstruction-Id", "X-Pipeline", "X-Surface-Version"],
+        expose_headers=["X-Reconstruction-Id", "X-Pipeline", "X-Surface-Version", "X-EHA-Display"],
     )
     install_error_handlers(app)
     app.include_router(reconstructions.router)

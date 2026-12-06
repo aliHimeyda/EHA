@@ -5,6 +5,7 @@ import { breakpoints } from '@/core/breakpoint';
 import { cx, h, icon, replaceContent } from '@/core/dom';
 import { openCameraCapture } from '@/pages/camera/openCamera';
 import { startReconstruction } from '@/services/reconstructionFlow';
+import { DISPLAY_MODES, getDisplayMode, isDisplayMode, setDisplayMode } from '@/services/displayMode';
 import { appStore, type AppState } from '@/state/appState';
 import { canStartReconstruction, readyRequiredCount } from '@/state/selectors';
 import { FlowStepper } from '@/shared/components/FlowStepper';
@@ -164,9 +165,31 @@ export class UploadPage extends Component {
         'div',
         { class: cx('mx-auto flex', mobile ? 'max-w-md flex-col gap-2.5 px-4 pt-3 pb-3' : 'max-w-[1120px] items-center justify-between gap-6 px-8 py-4') },
         progress,
-        create,
+        h('div', { class: cx('flex gap-2.5', mobile ? 'flex-col' : 'items-center') }, this.displayModeSelect(mobile), create),
       ),
     );
+  }
+
+  /** Görünüm modu (model üretilirken uygulanır); seçim hatırlanır, editördeki seçiciyle aynıdır. */
+  private displayModeSelect(mobile: boolean): HTMLElement {
+    const current = getDisplayMode();
+    const select = h(
+      'select',
+      {
+        class: cx(
+          'rounded-lg bg-white/[0.06] border border-white/[0.12] text-white/90 font-label text-label-md cursor-pointer px-3',
+          mobile ? 'w-full py-3' : 'h-11',
+        ),
+        'aria-label': 'Görünüm modu',
+        title: 'Modelin hangi yüzey ve dokuyla gösterileceği',
+      },
+      current ? null : h('option', { value: '', disabled: true, selected: true }, 'Görünüm: sunucu ayarı'),
+      DISPLAY_MODES.map((m) => h('option', { value: m.value, title: m.hint, selected: m.value === current, class: 'text-gray-900' }, `Görünüm: ${m.label}`)),
+    ) as HTMLSelectElement;
+    this.listen(select, 'change', () => {
+      if (isDisplayMode(select.value)) setDisplayMode(select.value);
+    });
+    return select;
   }
 
   /**
