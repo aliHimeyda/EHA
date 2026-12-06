@@ -2,12 +2,14 @@ import {
   Box3,
   BufferAttribute,
   BufferGeometry,
+  Color,
   Material,
   Matrix4,
   Mesh,
   MeshStandardMaterial,
   Object3D,
   Sphere,
+  SRGBColorSpace,
   Texture,
   type InterleavedBufferAttribute,
 } from 'three';
@@ -89,6 +91,7 @@ export class HeadModelSession {
     const input = extractGeometryInput(head.geometry, metadata);
     const rig = await loadRig();
     const toolWeights = renderWeights(rig, input.renderToTemplate);
+    linearizeVertexColors(gltfScene);
     const detailBindings = collectDetailBindings(gltfScene, input.basePositions.length / 3);
     if (head.userData.eha_edit_proxy && !detailBindings.length) {
       throw new AppError({ code: 'MODEL_LOAD_FAILED', message: 'V20 ayrıntılı yüzey bağlantıları bulunamadı.' });
@@ -312,6 +315,29 @@ function writeNormals(editor: NoseEditor, geometry: BufferGeometry, positions: F
   const normal = geometry.getAttribute('normal') as BufferAttribute;
   editor.computeNormals(positions, normal.array as Float32Array);
   normal.needsUpdate = true;
+}
+
+/**
+ * GLB köşe renkleri (COLOR_0) fotoğraftan gelen sRGB baytlarıdır; three.js bunları doğrusal (linear) okur
+ * ve çıktıda bir kez daha sRGB'ye çevirir, yüz soluk görünür. Bir kez doğrusala çevrilir.
+ */
+function linearizeVertexColors(root: Object3D): void {
+  const color = new Color();
+  root.traverse((object) => {
+    if (!(object instanceof Mesh) || object.userData.ehaColorsLinear) return;
+    const attribute = object.geometry.getAttribute('color');
+    if (!attribute) return;
+    const linear = new Float32Array(attribute.count * attribute.itemSize);
+    for (let i = 0; i < attribute.count; i++) {
+      color.setRGB(attribute.getX(i), attribute.getY(i), attribute.getZ(i), SRGBColorSpace);
+      linear[i * attribute.itemSize] = color.r;
+      linear[i * attribute.itemSize + 1] = color.g;
+      linear[i * attribute.itemSize + 2] = color.b;
+      if (attribute.itemSize === 4) linear[i * 4 + 3] = attribute.getW(i);
+    }
+    object.geometry.setAttribute('color', new BufferAttribute(linear, attribute.itemSize));
+    object.userData.ehaColorsLinear = true;
+  });
 }
 
 /** Fotoğraf dokusu zaten ışık içerdiğinden yüzey mat ve metalsiz çizilir. */
