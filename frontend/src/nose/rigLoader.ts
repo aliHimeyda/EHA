@@ -1,15 +1,15 @@
-import type { NoseEditorMetadata, NoseRig, NoseToolId, RigAnchor, RigRegion } from '@/contracts';
-import { NOSE_TOOL_IDS } from './toolSpecs';
+import type { NoseRig } from '@nose-editor/index';
+import bundledRig from '@nose-editor/nose_rig_v1.json';
 
-export interface LoadedRig {
-  rig: NoseRig;
-  /** true ise gerçek rig bulunamadı; araçlar geometriyi değiştirmez (yalnızca geliştirmede). */
-  placeholder: boolean;
-}
+/** nose-editor paketiyle birlikte gelen rig (build_rig.py çıktısı); uygulamaya gömülüdür. */
+export const BUNDLED_NOSE_RIG = bundledRig as NoseRig;
 
 let cached: Promise<NoseRig | null> | null = null;
 
-/** Alperen'in frontend ile birlikte dağıtılan `nose_rig_v1.json` dosyasını bir kez okur. */
+/**
+ * İsteğe bağlı: VITE_NOSE_RIG_URL ile verilen başka bir rig dosyasını bir kez okur.
+ * Bulunamazsa null döner; çağıran paketteki rig ile devam eder.
+ */
 export function fetchNoseRig(url: string): Promise<NoseRig | null> {
   cached ??= fetch(url, { cache: 'force-cache' })
     .then(async (response) => {
@@ -20,23 +20,4 @@ export function fetchNoseRig(url: string): Promise<NoseRig | null> {
     })
     .catch(() => null);
   return cached;
-}
-
-/** Rig henüz teslim edilmemişse geliştirme sırasında akışı denemek için boş bölgeli rig. */
-export function createPlaceholderRig(metadata: NoseEditorMetadata): NoseRig {
-  const anchors = Object.fromEntries(
-    (['nose_tip', 'dorsal_peak', 'tip_left', 'tip_right', 'alar_base_left', 'alar_base_right', 'bridge_left', 'bridge_right'] as RigAnchor[]).map(
-      (anchor) => [anchor, 0],
-    ),
-  ) as Record<RigAnchor, number>;
-  const regions = {} as Record<NoseToolId, RigRegion>;
-  for (const id of NOSE_TOOL_IDS) regions[id] = { vertex_ids: [], weights: [] };
-  return {
-    contract_version: '1.0',
-    topology_id: metadata.topology_id,
-    rig_id: metadata.rig_id,
-    template_vertex_count: metadata.template_vertex_count,
-    anchors,
-    regions,
-  };
 }

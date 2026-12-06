@@ -71,10 +71,14 @@ def _cavities(rgb, landmarks):
             continue
         component = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
         selected = labels == component
+<<<<<<< HEAD
         # Compare with the search region, not one fixed pixel count. A close
         # underside capture can show larger, still distinct nostril cavities.
         fraction = selected.sum() / max(int(zone.sum()), 1)
         if not 0.015 <= fraction <= 0.45:
+=======
+        if not 70 <= selected.sum() <= 1400:
+>>>>>>> 5d731f08cfcaceb7d208e0fa2ed66a20a0d3f219
             continue
         positions = unit[selected]
         center = positions.mean(axis=0)

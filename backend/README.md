@@ -171,3 +171,4 @@ mevcut anchor'lar ve iki bagimsiz profil kontrolu gecilmeden uygulanmaz.
 Raporlanan piksel hatalari giris goruntusu uyumudur, anatomik dogruluk degildir.
 `render_glb_preview.py <GLB> --output <klasor>` on/profil/arka denetim resimleri
 uretir. Kafa arkasi fotografi olmadan, arka kafa FLAME onculu olarak kalir.
+

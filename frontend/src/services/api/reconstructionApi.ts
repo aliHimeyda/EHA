@@ -1,8 +1,6 @@
 import type { ApiErrorEnvelope, CaptureFiles, ErrorCode, ReconstructionResult, SourceSlot } from '@/contracts';
 import { config } from '@/config';
 import { AppError } from '@/core/errors';
-import { uuidV4 } from '@/services/uuid';
-import demoGlbUrl from '@/data/95_real_person.glb?url';
 
 export type ReconstructionPhase = 'uploading' | 'processing' | 'downloading';
 
@@ -12,18 +10,16 @@ export interface ReconstructionRequestOptions {
   onUploadProgress?: (fraction: number) => void;
 }
 
-export interface ReconstructionResponse extends ReconstructionResult {
-  /** 'sample': backend yerine örnek GLB (src/data ya da VITE_SAMPLE_GLB_URL) kullanıldı */
-  source: 'api' | 'sample';
-}
+/** API yanıtı: ham GLB baytları ve `X-Reconstruction-Id` başlığındaki kimlik. */
+export type ReconstructionResponse = ReconstructionResult;
 
 /** Form alanlarının sabit sırası (sözleşme §2). */
-const FORM_ORDER: readonly (keyof CaptureFiles)[] = ['front', 'right_45', 'left_45', 'right_90', 'left_90', 'video'];
+const FORM_ORDER: readonly (keyof CaptureFiles)[] = ['front', 'right_45', 'left_45', 'right_90', 'left_90', 'base', 'video'];
 const ERROR_CODES = new Set<ErrorCode>([
   'MISSING_INPUT', 'INVALID_IMAGE', 'UNSUPPORTED_INPUT', 'FACE_NOT_FOUND', 'WRONG_VIEW',
   'IMAGE_BLURRED', 'INSUFFICIENT_GEOMETRY', 'GPU_UNAVAILABLE', 'BUILD_FAILED',
 ]);
-const SOURCE_SLOTS = new Set<SourceSlot>(['front', 'right_45', 'left_45', 'right_90', 'left_90', 'video']);
+const SOURCE_SLOTS = new Set<SourceSlot>(['front', 'right_45', 'left_45', 'right_90', 'left_90', 'base', 'video']);
 /** Yarışma kuralı: bir kişinin modeli en fazla 10 dakikada çıkmalı. */
 const REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -37,10 +33,6 @@ export function requestReconstructionWithProgress(
   files: CaptureFiles,
   options: ReconstructionRequestOptions = {},
 ): Promise<ReconstructionResponse> {
-  if (config.reconstructionSource === 'demo' || config.sampleGlbUrl) {
-    return loadSampleReconstruction(config.sampleGlbUrl ?? demoGlbUrl, options);
-  }
-
   const form = new FormData();
   for (const key of FORM_ORDER) {
     const file = files[key];
@@ -85,7 +77,7 @@ export function requestReconstructionWithProgress(
           }));
           return;
         }
-        resolve({ reconstructionId, originalGlb: body, source: 'api' });
+        resolve({ reconstructionId, originalGlb: body });
         return;
       }
       reject(parseErrorResponse(xhr.status, body));
@@ -137,57 +129,4 @@ function isApiErrorEnvelope(value: unknown): value is ApiErrorEnvelope {
     typeof e.message === 'string' &&
     (e.field === null || (typeof e.field === 'string' && SOURCE_SLOTS.has(e.field as SourceSlot)))
   );
-}
-
-/** Demo modunda her aşamanın ekranda kalma süresi (ms): animasyon baştan sona izlenebilsin. */
-const DEMO_PHASE_MS: Record<ReconstructionPhase, number> = { uploading: 1800, processing: 4200, downloading: 2400 };
-
-/** İptal edilebilir bekleme. */
-function wait(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(new DOMException('İstek iptal edildi.', 'AbortError'));
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new DOMException('İstek iptal edildi.', 'AbortError'));
-    };
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-/**
- * Backend hazır değilken: örnek GLB'yi "üretilmiş model" gibi döndürür.
- * Dosya arka planda hemen indirilir; aşamalar ise gerçek bir üretim gibi sırayla ilerler.
- */
-async function loadSampleReconstruction(
-  url: string,
-  options: ReconstructionRequestOptions,
-): Promise<ReconstructionResponse> {
-  const { signal } = options;
-  const download = (async () => {
-    let response: Response;
-    try {
-      response = await fetch(url, { signal });
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      throw new AppError({ code: 'NETWORK_ERROR', cause: error });
-    }
-    if (!response.ok) {
-      throw new AppError({ code: 'SAMPLE_NOT_FOUND', message: `Örnek GLB bulunamadı: ${url}`, httpStatus: response.status });
-    }
-    return response.arrayBuffer();
-  })();
-  // Hata, sırası gelince aşağıda ele alınır; erken reddedilirse "işlenmemiş" uyarısı çıkmasın.
-  download.catch(() => undefined);
-
-  options.onPhase?.('uploading');
-  await wait(DEMO_PHASE_MS.uploading, signal);
-  options.onPhase?.('processing');
-  await wait(DEMO_PHASE_MS.processing, signal);
-  options.onPhase?.('downloading');
-  const [originalGlb] = await Promise.all([download, wait(DEMO_PHASE_MS.downloading, signal)]);
-  return { reconstructionId: uuidV4(), originalGlb, source: 'sample' };
 }

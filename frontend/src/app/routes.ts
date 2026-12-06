@@ -3,6 +3,7 @@ import { sessionManager } from '@/model/sessionManager';
 import { ComparePage } from '@/pages/compare/ComparePage';
 import { EditorPage } from '@/pages/editor/EditorPage';
 import { ProcessingPage } from '@/pages/processing/ProcessingPage';
+import { CameraCapturePage } from '@/pages/camera/CameraCapturePage';
 import { UploadPage } from '@/pages/upload/UploadPage';
 import { appStore } from '@/state/appState';
 
@@ -15,6 +16,7 @@ const requireModel = (): true | RoutePath => {
 
 export const routes: RouteDefinition[] = [
   { path: '/upload', title: 'Fotoğraf Yükleme', create: () => new UploadPage() },
+  { path: '/camera', title: 'Kamerayla Çek', create: () => new CameraCapturePage() },
   {
     path: '/processing',
     title: 'Model Hazırlanıyor',

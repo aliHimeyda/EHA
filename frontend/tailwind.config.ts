@@ -12,6 +12,10 @@ export default {
   safelist: ['animate-sweep', 'animate-rise-in', 'animate-fade-in', 'animate-fade-out'],
   theme: {
     extend: {
+      screens: {
+        // Kamera sayfası: video yanında çekim sütunu ancak hem genişlik hem yükseklik yetiyorsa.
+        'cam-wide': { raw: '(min-width: 900px) and (min-height: 600px)' },
+      },
       colors: {
         // Koyu stüdyo sahnesi: ten rengi model nötr grafit üzerinde net okunur.
         'stage-bg': '#1A2024',
@@ -23,6 +27,19 @@ export default {
         'stage-muted': '#A9B6BC',
         'stage-accent': '#7CCAD8',
         'stage-ink': '#0B2B33',
+        // Fotoğraf stüdyosu (yükleme ve kamera): gece stüdyosu; ışık yalnızca fotoğrafların üstüne düşer.
+        'studio-bg': '#080B0D',
+        'studio-plate': '#0F1518',
+        'studio-raised': '#151D21',
+        'studio-hover': '#1B252A',
+        'studio-line': '#212B30',
+        'studio-line-strong': '#2E3A40',
+        'studio-text': '#ECF1F2',
+        'studio-muted': '#9CA9AF',
+        'studio-faint': '#75838A',
+        'studio-warn': '#FF6B61',
+        'studio-warn-text': '#FF9A92',
+        'studio-caution': '#F2B65A',
         success: '#18794E',
         'on-success': '#FFFFFF',
         'success-container': '#E3F3EA',

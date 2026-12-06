@@ -3,7 +3,7 @@ import { Component } from '@/core/component';
 import { breakpoints } from '@/core/breakpoint';
 import { h, icon } from '@/core/dom';
 import { modalManager } from '@/core/modalManager';
-import { TOOL_SPECS } from '@/nose';
+import { isNearKnownLimit, TOOL_SPECS } from '@/nose';
 import { editorActions } from '@/state/actions';
 import { appStore } from '@/state/appState';
 import { changedTools, toolSpec } from '@/state/selectors';
@@ -134,7 +134,7 @@ export class EditorPage extends Component {
       ),
     );
 
-    const viewport = this.child(new ViewportHost({ mode: 'edited' }));
+    const viewport = this.child(new ViewportHost({ mode: 'edited', highlightChanges: true }));
 
     return h(
       'div',
@@ -178,11 +178,12 @@ export class EditorPage extends Component {
             'div',
             null,
             h('h1', { class: 'font-headline text-title-md text-light-on-surface' }, 'Burun düzenleme araçları'),
-            h('p', { class: 'font-body text-body-sm text-light-on-surface-variant' }, 'Araç seçildiğinde kamera ilgili açıya geçer'),
+            h('p', { class: 'font-body text-body-sm text-light-on-surface-variant' }, 'Değiştirdiğiniz bölge modelde kırmızıyla yanıp söner'),
           ),
           changeBadge,
         ),
         this.placeholderNotice(),
+        this.knownLimitHint(),
         h(
           'div',
           { class: 'flex-1 overflow-y-auto p-4 flex flex-col gap-3' },
@@ -249,13 +250,34 @@ export class EditorPage extends Component {
           ambientBackdrop({ tone: 'dark', placement: 'absolute' }),
           h('div', { class: 'flex justify-center z-10' }, this.child(new FlowStepper({ active: '/editor', tone: 'dark', compact: true })).element),
           h('div', { class: 'flex items-center justify-between gap-2 mt-3 z-10' }, chip, this.historyControls(true)),
-          h('div', { class: 'relative flex-1 min-h-[200px] my-2' }, h('div', { class: 'absolute inset-0' }, this.child(new ViewportHost({ mode: 'edited' })).element)),
+          h('div', { class: 'relative flex-1 min-h-[200px] my-2' }, h('div', { class: 'absolute inset-0' }, this.child(new ViewportHost({ mode: 'edited', highlightChanges: true })).element)),
           this.child(new ViewSelector({ variant: 'strip' })).element,
         ),
         this.placeholderNotice(true),
+        this.knownLimitHint(true),
         this.child(new MobileToolPanel({ actions })).element,
       ),
     );
+  }
+
+  /**
+   * Burun modülünün ölçülmüş bilinen sınırı: uç çok geri itilip aynı anda çok kaldırılınca
+   * uç üstünde birkaç üçgen kıvrılabilir. Geometri değişmez; yalnızca hafif bir uyarı gösterilir.
+   */
+  private knownLimitHint(mobile = false): HTMLElement {
+    const hint = h(
+      'p',
+      {
+        role: 'status',
+        class: mobile
+          ? 'mx-3 mb-2 px-3 py-2.5 rounded-md bg-stage-raised border border-stage-line text-stage-muted font-body text-body-sm flex items-start gap-2 animate-rise-in'
+          : 'mx-4 mt-4 px-3 py-2.5 rounded-md bg-light-tertiary-container/60 border border-light-tertiary/20 text-light-on-tertiary-container font-body text-body-sm flex items-start gap-2 animate-rise-in',
+      },
+      icon('warning', `text-title-md shrink-0 ${mobile ? 'text-stage-accent' : 'text-light-tertiary'}`),
+      'Uç çıkıklığı ile uç kalkıklığı birlikte sınırda: uç üstünde yüzey hafifçe kıvrılabilir. Değerlerden birini biraz azaltın.',
+    );
+    this.own(appStore.select((s) => isNearKnownLimit(s.editor.parameters), (near) => (hint.style.display = near ? '' : 'none')));
+    return hint;
   }
 
   /** Geliştirmede rig dosyası yoksa açıkça söylenir. */

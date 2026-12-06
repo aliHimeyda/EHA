@@ -7,6 +7,8 @@ import { appStore } from '@/state/appState';
 import { cameraBus } from '@/state/cameraBus';
 import type { CameraPose } from '@/three/cameraViews';
 import { HeadViewport } from '@/three/HeadViewport';
+import { RegionHighlight } from '@/three/RegionHighlight';
+import type { NoseParameters, NoseToolId } from '@/contracts';
 
 export type ViewportMode = 'edited' | 'original' | 'wipe';
 
@@ -20,7 +22,12 @@ const revealedSessions = new WeakSet<object>();
  * Three.js görünümünü bileşen yaşam döngüsüne bağlar:
  * model oturumu, kamera komutları, kullanıcı hareketi ve kaydırıcı güncellemeleri.
  */
-export class ViewportHost extends Component<{ mode: ViewportMode; className?: string }> {
+export class ViewportHost extends Component<{
+  mode: ViewportMode;
+  className?: string;
+  /** Kaydırıcı değişince ilgili burun bölgesini modelde kırmızı ağla yakıp söndürür (düzenleme ekranı). */
+  highlightChanges?: boolean;
+}> {
   private viewport: HeadViewport | null = null;
   private readonly readyCallbacks: ((viewport: HeadViewport) => void)[] = [];
 
@@ -71,6 +78,27 @@ export class ViewportHost extends Component<{ mode: ViewportMode; className?: st
     }
     if (mode !== 'original') this.own(session.onGeometryChange(() => viewport.requestRender()));
 
+    if (this.props.highlightChanges && mode === 'edited') {
+      const highlight = new RegionHighlight(session.editedSurface, session.toolWeights, session.bounds.radius, viewport.pixelRatio);
+      this.own(viewport.addOverlay(highlight.object));
+      this.own(viewport.addAnimator((time) => highlight.step(time)));
+      this.own(session.onGeometryChange(() => highlight.sync()));
+      this.own(
+        appStore.select(
+          (s) => s.editor.parameters,
+          (next, previous) => {
+            if (!previous) return;
+            const changed = changedTools(previous, next);
+            if (changed.length === 0) return;
+            highlight.trigger(changed);
+            viewport.requestRender();
+          },
+          { immediate: false },
+        ),
+      );
+      this.own(() => highlight.dispose());
+    }
+
     this.own(
       cameraBus.subscribe((command) => {
         if (command.type === 'view') viewport.setView(command.view, command.animate);
@@ -87,6 +115,10 @@ export class ViewportHost extends Component<{ mode: ViewportMode; className?: st
 
     this.readyCallbacks.splice(0).forEach((callback) => callback(viewport));
   }
+}
+
+function changedTools(previous: NoseParameters, next: NoseParameters): NoseToolId[] {
+  return (Object.keys(next) as NoseToolId[]).filter((tool) => next[tool] !== previous[tool]);
 }
 
 /** İki görünümün kamerasını eşler: biri döndürülünce diğeri aynı konuma gelir. */

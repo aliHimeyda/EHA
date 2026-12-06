@@ -7,12 +7,13 @@
 // ---------------------------------------------------------------- Görünümler ve yükleme alanları
 
 export type StandardView = 'front' | 'right_45' | 'left_45' | 'right_90' | 'left_90' | 'base';
-export type PhotoSlot = Exclude<StandardView, 'base'>;
+/** `base`: alt açı (çene altından). Sözleşme v1'e eklenen isteğe bağlı fotoğraf alanıdır. */
+export type PhotoSlot = StandardView;
 export type SourceSlot = PhotoSlot | 'video';
 export type CompareMode = 'side_by_side' | 'wipe';
 
 export const REQUIRED_PHOTO_SLOTS = ['front', 'right_45', 'left_45'] as const satisfies readonly PhotoSlot[];
-export const OPTIONAL_PHOTO_SLOTS = ['right_90', 'left_90'] as const satisfies readonly PhotoSlot[];
+export const OPTIONAL_PHOTO_SLOTS = ['right_90', 'left_90', 'base'] as const satisfies readonly PhotoSlot[];
 
 export type CaptureFiles = {
   front: File;
@@ -20,6 +21,7 @@ export type CaptureFiles = {
   left_45: File;
   right_90?: File;
   left_90?: File;
+  base?: File;
   video?: File;
 };
 

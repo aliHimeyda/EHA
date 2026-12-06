@@ -31,6 +31,8 @@ interface CameraAnimation {
 
 type UserCameraListener = (zoom: number, rotated: boolean) => void;
 type CameraListener = () => void;
+/** Her karede çağrılır; true dönerse bir sonraki kare de çizilir. */
+type Animator = (time: number) => boolean;
 
 /**
  * Tek bir Three.js görünümü. Yalnızca gerektiğinde çizer (kaydırıcı, kamera, boyut değişimi).
@@ -55,6 +57,7 @@ export class HeadViewport {
   private interaction: { direction: Vector3 } | null = null;
   private readonly userListeners = new Set<UserCameraListener>();
   private readonly cameraListeners = new Set<CameraListener>();
+  private readonly animators = new Set<Animator>();
   private disposed = false;
 
   constructor(private readonly container: HTMLElement) {
@@ -121,6 +124,26 @@ export class HeadViewport {
   setWipe(split: number | null): void {
     this.wipeSplit = split;
     this.requestRender();
+  }
+
+  /** Modelin üstünde çizilen yardımcı katman (ör. bölge vurgusu). Kaldırma işlevi döner. */
+  addOverlay(object: Object3D): () => void {
+    this.scene.add(object);
+    this.requestRender();
+    return () => {
+      this.scene.remove(object);
+      this.requestRender();
+    };
+  }
+
+  /** Kare döngüsüne adım işlevi ekler; görünüm yalnızca biri sürdükçe çizmeye devam eder. */
+  addAnimator(animator: Animator): () => void {
+    this.animators.add(animator);
+    return () => this.animators.delete(animator);
+  }
+
+  get pixelRatio(): number {
+    return this.renderer.getPixelRatio();
   }
 
   // ------------------------------------------------------------ Kamera
@@ -196,6 +219,7 @@ export class HeadViewport {
     this.canvas.remove();
     this.userListeners.clear();
     this.cameraListeners.clear();
+    this.animators.clear();
   }
 
   private readonly tick = (time: number): void => {
@@ -203,6 +227,7 @@ export class HeadViewport {
     let again = false;
     if (this.animation) again = this.stepAnimation(time);
     if (this.controls.update()) again = true;
+    for (const animator of this.animators) if (animator(time)) again = true;
     this.draw();
     if (again) this.requestRender();
   };

@@ -19,11 +19,22 @@ export interface SlotError {
   message: string;
 }
 
+/** Fotoğraf kuralı uyarısı (dosyadan seçilen fotoğrafta gözlük ya da kapalı alın). */
+export interface SlotWarning {
+  kind: 'glasses' | 'forehead';
+  title: string;
+  message: string;
+}
+
 export interface SlotState {
   status: SlotStatus;
   file: File | null;
   previewUrl: string | null;
   error: SlotError | null;
+  /** Kural uyarısı; model oluşturmayı engellemez, kartta gösterilir. */
+  warning?: SlotWarning | null;
+  /** Kural denetimi sürüyor. */
+  checking?: boolean;
 }
 
 // ---------------------------------------------------------------- Üretim
@@ -99,6 +110,7 @@ const initialState: AppState = {
     left_45: emptySlot(),
     right_90: emptySlot(),
     left_90: emptySlot(),
+    base: emptySlot(),
     video: emptySlot(),
   },
   reconstruction: {

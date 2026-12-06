@@ -15,7 +15,10 @@
     "noEmit": true,
     "types": ["vite/client"],
     "baseUrl": ".",
-    "paths": { "@/*": ["src/*"] }
+    "paths": {
+      "@/*": ["src/*"],
+      "@nose-editor/*": ["../nose-editor/src/nose/*"]
+    }
   },
   "include": ["src"]
 }

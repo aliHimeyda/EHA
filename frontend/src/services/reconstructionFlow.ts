@@ -12,9 +12,6 @@ import { config } from '@/config';
 
 let controller: AbortController | null = null;
 
-/** Demo modunda "Editör hazırlanıyor" aşamasının en kısa görünme süresi (ms). */
-const DEMO_EDITOR_STAGE_MS = 1400;
-
 const setReconstruction = (patch: Partial<ReconstructionState>) =>
   appStore.update('reconstruction', (r) => ({ ...r, ...patch }));
 
@@ -36,6 +33,7 @@ function buildCaptureFiles(): CaptureFiles {
     left_45: file('left_45')!,
     right_90: file('right_90'),
     left_90: file('left_90'),
+    base: file('base'),
     video: config.enableVideo ? file('video') : undefined,
   };
 }
@@ -74,11 +72,7 @@ export async function startReconstruction(): Promise<void> {
     setStages({ check: 'done', geometry: 'done', texture: 'done', editor: 'active' });
     setReconstruction({ reconstructionId: result.reconstructionId });
 
-    // Demo modunda son aşama (editör hazırlanıyor) da kısa bir süre görünür kalır.
-    const [session] = await Promise.all([
-      HeadModelSession.create(result),
-      result.source === 'sample' ? new Promise<void>((resolve) => setTimeout(resolve, DEMO_EDITOR_STAGE_MS)) : null,
-    ]);
+    const session = await HeadModelSession.create(result);
     if (controller !== current) {
       session.dispose();
       return;
