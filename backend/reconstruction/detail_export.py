@@ -106,6 +106,12 @@ def _gap_stats(gaps):
             'over_10mm':round(float((g>10).mean()),4)}
 
 
+def texture_mode():
+    # vertex: V20 fused colours (smooth, as in the v20.2 local UI). photo: per-triangle photo projection.
+    import os
+    return (os.environ.get('EHA_TEXTURE') or 'vertex').strip().lower()
+
+
 def export_v20_detail(bundle, result, builder):
     canonical = parse_glb(result.glb_bytes)
     h = head_node(canonical); p = canonical.gltf['meshes'][h['mesh']]['primitives'][0]
@@ -128,7 +134,9 @@ def export_v20_detail(bundle, result, builder):
     colors = np.concatenate([surface.mesh_colors[:,:3], np.tile(skin,(len(support),1))])
     scene, report = photo_scene(bundle, world, all_faces, colors, transform.inverse,
         bundle.segment_categories, observed_faces=len(surface.mesh_faces),
-        camera_overrides=surface.stats.get('nose_relief',{}).get('texture_cameras',{}))
+        camera_overrides=surface.stats.get('nose_relief',{}).get('texture_cameras',{}),
+        vertex_colors_only=texture_mode() == 'vertex')
+    report['texture_mode'] = texture_mode()
     report['nostrils'] = surface.stats.get('nostrils')
     report['estimated_patches_are_not_measured_anatomy'] = True
     report['backing'] = backing_report

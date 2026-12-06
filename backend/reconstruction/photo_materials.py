@@ -15,7 +15,8 @@ def _sample_mask(mask, xy):
     return result
 
 
-def photo_scene(bundle, vertices, faces, colors, to_display, segment_categories, *, observed_faces=None, camera_overrides=None):
+def photo_scene(bundle, vertices, faces, colors, to_display, segment_categories, *, observed_faces=None, camera_overrides=None,
+                vertex_colors_only=False):
     """No atlas resampling. Estimated patches retain their provenance when textured."""
     from .nose_silhouette import face_frame
     frame = face_frame(next(v for v in bundle.views if v.slot == 'front'))
@@ -39,6 +40,7 @@ def photo_scene(bundle, vertices, faces, colors, to_display, segment_categories,
         candidates.append((view,view.world_to_camera,False))
         if corrected is not None:candidates.append((view,np.asarray(corrected),True))
     for i, (view,camera,is_corrected) in enumerate(candidates):
+        if vertex_colors_only:break  # V20 fused vertex colours (multi-view blended), no per-triangle photo choice
         R, t = camera[:,:3], camera[:,3]
         location = -R.T@t
         direction = location-centers
