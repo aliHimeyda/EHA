@@ -1,0 +1,36 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><title>V20 düzenleme kontrolü</title>
+<style>body{margin:0;background:#15191f;color:white;font:14px system-ui}#status{padding:14px}canvas{display:block}</style>
+<div id="status">Gerçek frontend yükleyicisi ve burun editörü denetleniyor…</div>
+<script type="importmap">{"imports":{"three":"/vendor/build/three.module.js","three/addons/":"/vendor/examples/jsm/"}}</script>
+<script type="module">
+import{HeadModelSession}from'http://127.0.0.1:5173/src/model/headModelSession.ts';
+import{ZERO_PARAMETERS}from'http://127.0.0.1:5173/src/nose/index.ts';
+import*as T from'three';import{OrbitControls}from'three/addons/controls/OrbitControls.js';
+try{
+ const bytes=await(await fetch('/models/textured')).arrayBuffer();
+ const view=new DataView(bytes);const length=view.getUint32(12,true);
+ const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,length)));
+ const rid=doc.nodes.find(n=>n.name==='Head').extras.nose_editor.reconstruction_id;
+ const session=await HeadModelSession.create({reconstructionId:rid,originalGlb:bytes,pipeline:'team'});
+ const instance=session.createInstance('edited');const surfaces=[];
+ instance.traverse(m=>{if(m.isMesh&&m.geometry.getAttribute('_eha_bind_ids'))surfaces.push(m);});
+ if(!surfaces.length)throw Error('Ayrıntılı V20 yüzeyi yok');
+ const initial=surfaces.map(m=>Float32Array.from(m.geometry.attributes.position.array));
+ function difference(){let changed=0,max=0;surfaces.forEach((m,k)=>{
+  const a=m.geometry.attributes.position.array,b=initial[k];for(let i=0;i<a.length;i++){
+   const d=Math.abs(a[i]-b[i]);if(d>0)changed++;max=Math.max(max,d);}});return{changed,max};}
+ session.apply({...ZERO_PARAMETERS});if(difference().changed)throw Error('Sıfırda V20 şekli değişti');
+ session.apply({...ZERO_PARAMETERS,tip_projection:1});const moved=difference();
+ if(!moved.changed||!Number.isFinite(moved.max))throw Error('Burun düzenlemesi V20 yüzeyine aktarılmadı');
+ session.apply({...ZERO_PARAMETERS});if(difference().changed)throw Error('Sıfırlama yüzeyi geri getirmedi');
+ document.querySelector('#status').textContent=`KONTROL GEÇTİ · ${surfaces.length} ayrıntılı yüzey · sıfırda aynı · burun düzenlemesi aktarıldı (${moved.changed} bileşen) · sıfırlama birebir`;
+ const renderer=new T.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+ renderer.setSize(innerWidth,innerHeight-80);document.body.append(renderer.domElement);
+ const scene=new T.Scene();scene.background=new T.Color('#15191f');scene.add(instance);
+ scene.add(new T.HemisphereLight(0xffffff,0x6f7785,1.8));const light=new T.DirectionalLight(0xffffff,1);light.position.set(1,2,3);scene.add(light);
+ const box=new T.Box3().setFromObject(instance),target=box.getCenter(new T.Vector3()),radius=box.getSize(new T.Vector3()).length()/2;
+ const camera=new T.PerspectiveCamera(35,innerWidth/(innerHeight-80),.001,100);camera.position.copy(target).add(new T.Vector3(0,0,radius*3.4));
+ const controls=new OrbitControls(camera,renderer.domElement);controls.target.copy(target);controls.update();
+ renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera);});
+}catch(e){document.querySelector('#status').textContent='KONTROL BAŞARISIZ: '+e.message;console.error(e);}
+</script></html>

@@ -26,6 +26,7 @@ import {
   type NoseRig,
 } from '@/nose';
 import type { ReconstructionResponse } from '@/services/api/reconstructionApi';
+import { collectDetailBindings, applyDetailDelta, type DetailBinding } from './detailBindings';
 
 export type InstanceKind = 'original' | 'edited';
 type GeometryListener = () => void;
@@ -61,9 +62,10 @@ export class HeadModelSession {
     private readonly editor: NoseEditor,
     /** Her aracın render köşesi başına etki ağırlığı (0–1), rig bölgelerinden. */
     readonly toolWeights: Readonly<Record<NoseToolId, Float32Array>>,
+    private readonly detailBindings: DetailBinding[],
   ) {
-    this.bounds = new Box3().setFromBufferAttribute(originalGeometry.getAttribute('position') as BufferAttribute)
-      .getBoundingSphere(new Sphere());
+    this.bounds = (detailBindings.length ? new Box3().setFromObject(scene)
+      : new Box3().setFromBufferAttribute(originalGeometry.getAttribute('position') as BufferAttribute)).getBoundingSphere(new Sphere());
   }
 
   /** GLB'yi açar, sözleşmeyi doğrular ve burun editörünü kurar. */
@@ -87,6 +89,11 @@ export class HeadModelSession {
     const input = extractGeometryInput(head.geometry, metadata);
     const rig = await loadRig();
     const toolWeights = renderWeights(rig, input.renderToTemplate);
+    const detailBindings = collectDetailBindings(gltfScene, input.basePositions.length / 3);
+    if (head.userData.eha_edit_proxy && !detailBindings.length) {
+      throw new AppError({ code: 'MODEL_LOAD_FAILED', message: 'V20 ayrıntılı yüzey bağlantıları bulunamadı.' });
+    }
+    if (detailBindings.length) head.visible = false;
 
     let editor: NoseEditor;
     try {
@@ -124,6 +131,7 @@ export class HeadModelSession {
       editedGeometry,
       editor,
       toolWeights,
+      detailBindings,
     );
   }
 
@@ -142,6 +150,10 @@ export class HeadModelSession {
     const head = instance.getObjectByName('Head') as Mesh;
     head.geometry = kind === 'original' ? this.originalGeometry : this.editedGeometry;
     head.frustumCulled = false;
+    for (const binding of this.detailBindings) {
+      const mesh = instance.getObjectByName(binding.name);
+      if (mesh instanceof Mesh) mesh.geometry = kind === 'original' ? binding.original : binding.edited;
+    }
     return instance;
   }
 
@@ -166,6 +178,8 @@ export class HeadModelSession {
       (position.array as Float32Array).set(output);
       position.needsUpdate = true;
       writeNormals(this.editor, this.editedGeometry, output);
+      for (const binding of this.detailBindings) applyDetailDelta(binding,
+        this.originalGeometry.getAttribute('position').array as Float32Array, output);
       this.editedGeometry.computeBoundingSphere();
       this.editedGeometry.computeBoundingBox();
       for (const listener of [...this.listeners]) listener();
@@ -204,6 +218,7 @@ export class HeadModelSession {
     });
     this.editedGeometry.dispose();
     this.originalGeometry.dispose();
+    this.detailBindings.forEach((binding) => binding.edited.dispose());
     materials.forEach((m) => m.dispose());
     textures.forEach((t) => t.dispose());
   }
@@ -308,6 +323,7 @@ function tuneMaterials(root: Object3D): void {
         material.metalness = 0;
         material.roughness = Math.max(material.roughness, 0.85);
         material.envMapIntensity = 0;
+        if (material.map) material.map.anisotropy = 8;
         material.needsUpdate = true;
       }
     }

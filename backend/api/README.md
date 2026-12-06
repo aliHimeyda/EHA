@@ -8,16 +8,65 @@ Tarayıcı fotoğrafları `POST /reconstructions` ile gönderir. Sunucu yeni bir
 `HeadBuilder.build_glb(bundle)` (Hüsna, `backend/head_builder`) çağırır. Yanıt ham GLB'dir;
 frontend onu açar ve burun editörünü (Alperen, `nose-editor`) kurar.
 
+Güncel gerçek hat varsayılan olarak `EHA_PIPELINE=team`, `EHA_SURFACE_VERSION=v20`
+kullanır. API ve deney arayüzü `backend/reconstruction/v20.py` içindeki aynı V20
+yüzey üretimini çağırır. `base` fotoğrafı V20 burun altı hizalama/oyma kontrolüne
+aktarılır; ana VGGT inference'a altıncı görünüm olarak zorlanmaz.
+
+GLB içinde gerçek, düzenlenebilir `Head` FLAME geometrisi ve ayrıntılı V20 yüzeyleri
+birlikte bulunur. FLAME düzenleme farkları üçgen/barycentrik bağlarla V20 yüzeyine
+aktarılır; başlangıçtaki kişisel V20 şekli şablonla değiştirilmez. FLAME desteğinin
+fotoğrafla kaplanan kısımları da tahmini geometri olarak işaretlenir. Burun altı
+hizalaması güven kontrollerini geçmezse delikler yeniden oyulmaz. Bu kontrol
+fotoğrafla birebir anatomik doğruluk garantisi değildir.
+
+Kontrol: `GET /health` içinde `surface_version: "v20"`, başarılı POST yanıtında
+`X-Surface-Version: v20` görülmelidir. `legacy` eski FLAME ağırlıklı akıştır;
+`sample` gerçek kişinin modeli değildir. Kurulum eksikse varsayılan `team` açıkça
+hata verir; örnek modele geçmek için `EHA_PIPELINE=sample` özellikle seçilmelidir.
+Yeni kodu aldıktan sonra hem Python API sürecini hem Vite'ı yeniden başlatın.
+
+`v20-photo-guarded-5` sürümünde görünmeyen FLAME düzenleme referansı, önden
+kontrol edilen landmark hizalamasıyla yüzey üretiminden önce kurulur. Tam FLAME
+şekil optimizasyonu ve görünmeyen 2048 atlası bu yolda çalıştırılmaz. Görünen V20
+geometrisi aynı kalır; referansın şablon biçimi gerçek kişiye ait şekil olarak sunulmaz.
+Geçersiz ön hizalama ağır işlem başlamadan 422 verir; geçersiz fotoğraflar ve yetersiz
+VGGT geometrisi yine reddedilir. Hata günlüğü artık ret mesajını da içerir.
+
+Profil kamera hizalaması tekrar hesaplanmaz; aynı optimizasyon adayları önbelleğe
+alınır. Doku aktarımı profil düzeltmesini yalnız burunda kullanır, yanak/saçtaki
+özgün fotoğraf hizasını korur. Kısmen görünen üçgenler yalnız merkezleri kapalı
+diye dokusuz bırakılmaz. FLAME boyun desteği düzenlileştirilir ve alt sınırı düz
+kesilir; kafa arkası ve boyun hâlâ tahmini geometridir.
+
+Güncelleme sonrası `pip install -r backend/requirements.txt` çalıştırın.
+`threadpoolctl`, CPU izdüşümlerindeki BLAS iş parçacıklarını sınırlar; CUDA çıkarımını
+kısıtlamaz. `/health` içinde `surface_revision: "v20-photo-guarded-5"` görülmeli.
+Sunucu günlüğü ön işleme, çıkarım, hizalama, yüzey birleştirme, tamamlama, burun
+ve dışa aktarma sürelerini ayırır. `check_running_api.py` mevcut sunucuyu test eder;
+ek bir GPU modeli açmaz.
+
+Yerel doğrulamada iki farklı kişinin fotoğraflarıyla HTTP 200 alındı. Son altı
+fotoğraflı gerçek web isteği (önbellek kullanılmadan) yaklaşık 62 saniye sürdü;
+bu süre diğer donanım ve fotoğraflar için garanti değildir. Web formundan editöre
+geçiş, burun kaydırıcısı, sıfırlama ve GLB indirme kontrol edildi. V20'nin kendi
+tamamlama yüzeyi de tahmin içerir; özellikle saç tepesi, kafa arkası ve burun altı
+ayrıntıları bu kontrollerle ölçülmüş anatomiye dönüşmez.
+
 ## Çalıştırma (repo kökünden)
 
 ```powershell
-# Yalnızca API (örnek model ile uçtan uca akış; GPU ve model dosyası gerekmez)
+# Örnek modelle akış denemesi (GPU gerekmez; gerçek kişiyi üretmez)
 python -m venv .venv
 .venv\Scripts\python -m pip install -r backend\requirements-api.txt
+$env:EHA_PIPELINE='sample'
 .venv\Scripts\python -m backend.api        # http://127.0.0.1:8000  ·  belgeler: /docs
 
 # Gerçek hat: backend/README.md kurulumu (Python 3.12, CUDA'lı torch, modeller) ve
 .venv\Scripts\python -m pip install -r backend\requirements.txt
+$env:EHA_PIPELINE='team'
+$env:EHA_SURFACE_VERSION='v20'
+.venv\Scripts\python -m backend.api
 ```
 
 Ayarlar `backend/.env` dosyasından okunur (`backend/.env.example`). Frontend geliştirme sunucusu
@@ -29,7 +78,7 @@ Testler: `.venv\Scripts\python -m pytest backend/tests/api` (model gerekmez).
 
 | Kip | Ne olur |
 |---|---|
-| `auto` (varsayılan) | Aşağıdaki dosyaların, paketlerin ve GPU'nun hepsi varsa `team`; yoksa eksikleri günlüğe yazar ve `sample` açar |
+| `auto` (isteğe bağlı) | Aşağıdaki dosyaların, paketlerin ve GPU'nun hepsi varsa `team`; yoksa eksikleri günlüğe yazar ve `sample` açar |
 | `team` | Gerçek hat. Eksik varsa sunucu açılmaz ve eksikleri listeler |
 | `sample` | Örnek kişinin GLB'si. Fotoğraflar yine açılıp denetlenir |
 | `custom` | `EHA_VGGT_SERVICE`, `EHA_HEAD_BUILDER` fabrikaları (`paket.modul:fabrika`, argümansız) |
@@ -52,10 +101,9 @@ Gerçek hattın beklediği dosyalar (repo köküne göre; ortam değişkeniyle d
 
 Bağlantı `pipeline/team.py` dosyasındadır:
 
-- `VggtOmegaService(..., flame_compatible_landmarks=True)`: HeadBuilder FLAME ile eşlenen MediaPipe
-  noktalarını (4, 33, 263, 61, 291, 98, 327) bekler.
-- `base` (alt açı) fotoğrafı HTTP'de kabul edilir ama gerçek hat henüz kullanmadığı için modüle
-  iletilmez (Emirhan'ın servisi sözleşme dışı alanı reddeder).
+- V20, VGGT'nin özgün landmark sözleşmesiyle yüzeyi üretir; FLAME için ayrı bir
+  landmark uyarlaması yapılır. Eski `legacy` akışı `flame_compatible_landmarks=True` kullanır.
+- `base` (alt açı) ana VGGT fotoğraf listesine girmez; V20 burun altı işlemine aktarılır.
 - Modüller `backend.contracts.PipelineError` fırlatır; API aynı sınıfı yakalar, kod ve alan
   (`field`) istemciye aynen gider. HeadBuilder'ın İngilizce iç mesajları günlüğe yazılır, kullanıcıya
   Türkçe açıklama gösterilir.
@@ -65,7 +113,7 @@ Bağlantı `pipeline/team.py` dosyasındadır:
 
 | Yöntem ve yol | Yanıt |
 |---|---|
-| `POST /reconstructions` | `200 model/gltf-binary`. `X-Reconstruction-Id` GLB içindeki `nose_editor.reconstruction_id` ile aynı; `X-Pipeline`: `team`, `sample` ya da `custom`. Hatalarda `ApiErrorEnvelope` |
+| `POST /reconstructions` | `200 model/gltf-binary`. `X-Reconstruction-Id` GLB kimliğiyle aynı; `X-Pipeline`: `team`, `sample` ya da `custom`; `X-Surface-Version`: `v20` veya seçilen akış. Hatalarda `ApiErrorEnvelope` |
 | `GET /health` | `{"status":"ok","pipeline":"…","pipeline_kind":"team","missing":[], …}` |
 
 Form alanları: `front`, `right_45`, `left_45` zorunlu; `right_90`, `left_90` ve `base` (alt açı, çene altından; sözleşme v1'e ek) isteğe bağlı; `video`

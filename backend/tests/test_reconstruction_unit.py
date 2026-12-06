@@ -447,3 +447,28 @@ def test_guard_rejects_alignment_that_worsens_front_gap(monkeypatch):
     aligned = alignment.register_to_front(bundle, max_scale_change=0.35, max_rotation_deg=25, report=report)
     assert report["right_90"]["status"] == "rejected_no_gain"
     assert aligned.views[2] is right_90
+
+
+# -------------------------------------------------------------- v5 ek görünümler
+def test_extended_capture_adds_extra_views_after_contract_views():
+    service = VggtOmegaService(ReconstructionConfig(), face_analyzer=FakeFaces([0, 40, -40, 5]),
+                               head_segmenter=FakeSegmenter(), runner=FakeRunner(rotation_step_deg=30.0))
+    bundle = service.reconstruct_extended(capture(), {"below": photo(5)})
+    assert [v.slot for v in bundle.views] == ["front", "right_45", "left_45", "below"]
+    assert service.last_diagnostics.per_view["below"]["face_source"] == "mesh"
+
+
+def test_extended_capture_rejects_removed_top_and_back():
+    service = make_service([0, 40, -40])
+    for slot in ("top", "back"):
+        with pytest.raises(ValueError):
+            service.reconstruct_extended(capture(), {slot: photo(6)})
+
+
+def test_contract_reconstruct_rejects_extra_slots():
+    service = make_service([0, 40, -40])
+    with pytest.raises(ValueError):
+        service.reconstruct(CaptureSet(RID, {"front": photo(0), "right_45": photo(1), "left_45": photo(2),
+                                             "back": photo(3)}))
+    with pytest.raises(ValueError):
+        service.reconstruct_extended(capture(), {"side": photo(4)})

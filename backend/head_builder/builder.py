@@ -22,6 +22,7 @@ class HeadBuildResult:
 
     glb_bytes: bytes
     report: dict
+    fit: object = None
 
 
 class HeadBuilder:
@@ -80,6 +81,38 @@ class HeadBuilder:
         return self.build_with_report(
             bundle
         ).glb_bytes
+
+    def build_edit_proxy_with_report(self, bundle):
+        """Canonical editing reference, not a replacement for the V20 surface.
+
+        Requires a real, checked front landmark alignment. The original FLAME
+        template is used only as the hidden deformation reference. No dense shape
+        optimizer, nose reshaping or photographic atlas is needed for that role.
+        """
+        import numpy as np
+        from .observations import extract_landmark_observation
+        from .robust_alignment import robust_similarity
+        from .fitting import FittedView, FitResult
+        started = time.perf_counter()
+        validate_bundle(bundle)
+        front = next(v for v in bundle.views if v.slot == 'front')
+        observed = extract_landmark_observation(front)
+        source = self.fitter.landmarks.evaluate(self.model.template)
+        try:
+            aligned = robust_similarity(source, observed.points_world, valid=observed.valid,
+                threshold_m=.008, min_inliers=4)
+        except ValueError as exc:
+            raise PipelineError('INSUFFICIENT_GEOMETRY',
+                'Ön fotoğrafın 3B yüz noktaları düzenleme referansına hizalanamadı.', 'front') from exc
+        view = FittedView(front, aligned.transform, aligned.transform.head_to_camera(front.world_to_camera),
+            np.empty((0,3),np.float32), aligned.inliers)
+        fit = FitResult(self.model.template, np.zeros(self.config.shape_components), (view,),
+            {'method':'checked_front_landmark_reference','rmse_m':aligned.rmse_m})
+        image = np.full((self.config.texture_resolution,self.config.texture_resolution,3),127,np.uint8)
+        glb = self.exporter.export(self.model.template, image, bundle.reconstruction_id)
+        return HeadBuildResult(glb, {'editing_proxy':True,'proxy_shape':'canonical_reference_only',
+            'display_shape_source':'V20','alignment_rmse_m':aligned.rmse_m,
+            'build_seconds':time.perf_counter()-started}, fit)
 
     def build_with_report(
         self,
@@ -362,7 +395,8 @@ class HeadBuilder:
 
             return HeadBuildResult(
                 glb_bytes=glb_bytes,
-                report=report
+                report=report,
+                fit=fit,
             )
 
         except PipelineError:

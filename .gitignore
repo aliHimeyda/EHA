@@ -8,3 +8,4 @@
 __pycache__/
 .pytest_cache/
 /backend/.env
+/frontend/.vite/

@@ -8,6 +8,7 @@ geometri kontrolü → ``ViewObservation``.
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
@@ -17,6 +18,7 @@ from backend.contracts import (
     PHOTO_SLOT_ORDER,
     REQUIRED_PHOTO_SLOTS,
     CaptureSet,
+    MediaFile,
     PipelineError,
     VggtBundle,
     ViewObservation,
@@ -29,6 +31,7 @@ from backend.reconstruction.face_analysis import (
     FaceAnalysis,
     FaceAnalyzer,
     HeadSegmenter,
+    face_sharpness,
     profile_from_segmentation,
 )
 from backend.reconstruction.image_io import decode_photo
@@ -42,7 +45,12 @@ SLOT_LABELS_TR = {
     "left_45": "Sol çapraz",
     "right_90": "Sağ profil",
     "left_90": "Sol profil",
+    # v5 ek görünümler: sözleşmede yok, yalnız reconstruct_extended ile kullanılır
+    "below": "Alttan",
 }
+# üstten ve arkadan görünümler kaldırıldı (2026-12-05): yüz bölgesine yanlış hizalı noktalar taşıyorlardı
+EXTRA_SLOTS: tuple[str, ...] = ("below",)
+_EXTRA_NOMINAL_YAW = {"below": 0.0}
 
 # Sözleşme nokta sırasındaki tarafı: 0 orta, +1 kişinin sağı, -1 kişinin solu.
 _LANDMARK_SIDE = np.array([0, 1, -1, 1, -1, 1, -1])
@@ -74,6 +82,7 @@ class ReconstructionDiagnostics:
     per_view: dict[str, dict[str, Any]] = field(default_factory=dict)
     inference_ms: float = 0.0
     peak_vram_gb: float = 0.0
+    face_detail: dict[str, Any] | None = None  # v4 ayrıntı geçişi raporu
 
 
 def expected_landmark_valid(yaw_deg: float, config: ReconstructionConfig) -> np.ndarray:
@@ -181,18 +190,40 @@ class VggtOmegaService:
 
     # ------------------------------------------------------------------ public
     def reconstruct(self, capture: CaptureSet) -> VggtBundle:
+        return self._reconstruct(capture, {})
+
+    def reconstruct_extended(self, capture: CaptureSet, extra_photos: dict[str, MediaFile]) -> VggtBundle:
+        """v5: sözleşmedeki 5 fotoğrafa ek olarak alttan fotoğraf (``EXTRA_SLOTS``).
+
+        Ek görünümler aynı VGGT çalıştırmasına girer (sözleşme görünümlerinden sonra, ön görünüm ilk sırada kalır).
+        Yüz zorunlu değildir: yüz bulunamazsa yalnız baş segmentasyonu kullanılır. Dönen bundle sözleşme dışı
+        alan adları içerir; ekibe giden ``reconstruct`` çıktısı bundan etkilenmez.
+        """
+        unknown = set(extra_photos) - set(EXTRA_SLOTS)
+        if unknown:
+            raise ValueError(f"Bilinmeyen ek fotoğraf alanı: {sorted(unknown)}")
+        return self._reconstruct(capture, extra_photos)
+
+    def _reconstruct(self, capture: CaptureSet, extra_photos: dict[str, MediaFile]) -> VggtBundle:
         diagnostics = ReconstructionDiagnostics(reconstruction_id=capture.reconstruction_id, model_hw=self.model_hw)
         self.last_diagnostics = diagnostics
 
         slots = self._validate_capture(capture)
+        stage_started = time.perf_counter()
+        logger.info('reconstruction %s: analyzing %d input photographs',capture.reconstruction_id,len(slots))
         analyses = [self._analyze_view(slot, capture) for slot in slots]
+        analyses += [self._analyze_extra(slot, extra_photos[slot]) for slot in EXTRA_SLOTS if slot in extra_photos]
         boxes, model_hw, crop_mode = self._crop_boxes(analyses)
         diagnostics.model_hw = model_hw
         prepared = [self._prepare_view(a, box, model_hw, crop_mode, diagnostics) for a, box in zip(analyses, boxes)]
+        logger.info('reconstruction %s: preprocessing %.2fs',capture.reconstruction_id,time.perf_counter()-stage_started)
 
         images = np.stack([view.model_rgb for view in prepared])
         self.last_model_images = images  # hata ayıklama ve görselleştirme için; sözleşmenin parçası değil
+        stage_started = time.perf_counter()
+        logger.info('reconstruction %s: VGGT inference starting',capture.reconstruction_id)
         raw = self._runner.predict(images)
+        logger.info('reconstruction %s: VGGT inference wall %.2fs',capture.reconstruction_id,time.perf_counter()-stage_started)
         diagnostics.inference_ms = raw.inference_ms
         diagnostics.peak_vram_gb = raw.peak_vram_gb
 
@@ -217,6 +248,7 @@ class VggtOmegaService:
         )
         bundle = VggtBundle(reconstruction_id=capture.reconstruction_id, views=views)
         if self.config.view_alignment == "sim3":
+            stage_started = time.perf_counter()
             report: dict[str, dict[str, Any]] = {}
             bundle = alignment.register_to_front(
                 bundle,
@@ -226,6 +258,7 @@ class VggtOmegaService:
             )
             for slot, info in report.items():
                 diagnostics.per_view[slot]["alignment"] = info
+            logger.info('reconstruction %s: view alignment %.2fs',capture.reconstruction_id,time.perf_counter()-stage_started)
         logger.info(
             "reconstruction %s: %d görünüm, %s, %.0f ms, tepe VRAM %.2f GB",
             capture.reconstruction_id, len(views), self.model_hw, raw.inference_ms, raw.peak_vram_gb,
@@ -235,6 +268,36 @@ class VggtOmegaService:
                 bundle, prepared, diagnostics
             )
         return bundle
+
+    def reconstruct_face_detail(self, capture: CaptureSet, reference: VggtBundle):
+        """v4: ön + 45° görünümleri yüz kutusundan dar kırpıp ikinci kez çalıştırır, ana ön kameraya oturtur.
+
+        Dönüş (ayrıntı bundle'ı, model girdileri, rapor) ya da None (görünüm yok / oturma reddedildi).
+        Sözleşmedeki ``reconstruct`` çıktısını değiştirmez; yalnız füzyon/görselleştirme içindir.
+        """
+        slots = [slot for slot in self.config.detail_face_crop_slots if slot in capture.photos]
+        if "front" not in slots or len(slots) < 2:
+            return None
+        saved = (self.config, self.last_diagnostics, self.last_model_images)
+        self.config = replace(self.config, detail_face_crop=True)
+        try:
+            detail = self.reconstruct(CaptureSet(capture.reconstruction_id, {s: capture.photos[s] for s in slots}))
+            images, diag = self.last_model_images, self.last_diagnostics
+        finally:
+            self.config, self.last_diagnostics, self.last_model_images = saved
+        fit = alignment.register_detail(reference.views[0], detail.views[0])
+        if fit is None:
+            return None
+        s, R, t, report = fit
+        report["inference_ms"] = round(diag.inference_ms)
+        if report["rotation_deg"] > self.config.detail_max_rotation_deg:
+            report["status"] = "rejected_rotation"
+            self.last_diagnostics.face_detail = report
+            return None
+        report["status"] = "applied"
+        self.last_diagnostics.face_detail = report
+        views = tuple(alignment.apply_similarity(view, s, R, t) for view in detail.views)
+        return VggtBundle(reconstruction_id=detail.reconstruction_id, views=views), images, report
 
     # ----------------------------------------------------------------- helpers
 
@@ -345,6 +408,24 @@ class VggtOmegaService:
         head_bbox = preprocess.head_bbox_from_categories(categories, rgb.shape[:2])
         return slot, rgb, face, head_bbox
 
+    def _analyze_extra(self, slot: str, media: MediaFile):
+        """Ek görünüm: yüz bulunursa yüz ağı, bulunamazsa yalnız baş segmentasyonu."""
+        rgb = decode_photo(media, slot)  # type: ignore[arg-type]
+        categories = self._segmenter.segment_categories(rgb)
+        head_bbox = preprocess.head_bbox_from_categories(categories, rgb.shape[:2])
+        face = self._faces.analyze(rgb)
+        if face is None:
+            if head_bbox is None:
+                raise PipelineError("FACE_NOT_FOUND", f"{SLOT_LABELS_TR[slot]} fotoğrafta baş bulunamadı.",
+                                    slot)  # type: ignore[arg-type]
+            face = FaceAnalysis(
+                mesh_px=np.zeros((478, 3), np.float32), landmarks_px=np.zeros((7, 2), np.float32),
+                face_oval_px=np.zeros((0, 2), np.float32), bbox_xyxy=head_bbox.astype(np.float32),
+                yaw_deg=_EXTRA_NOMINAL_YAW[slot], sharpness=face_sharpness(rgb, head_bbox), num_faces=0,
+                source="segmentation",
+            )
+        return slot, rgb, face, head_bbox
+
     def _crop_boxes(self, analyses) -> tuple[list[preprocess.CropBox], tuple[int, int], str]:
         """Kırpma kipine göre görünüm başına kutu ve model girdi boyutu."""
         config = self.config
@@ -373,8 +454,12 @@ class VggtOmegaService:
                                      int(round(crop_w)), int(round(crop_h)))
             return [box] * len(analyses), self.model_hw, mode
         boxes = []
-        for _, _, face, head_bbox in analyses:
-            if head_bbox is not None:
+        for slot, _, face, head_bbox in analyses:
+            if config.detail_face_crop and slot in config.detail_face_crop_slots and face.source == "mesh":
+                # v4: burun ayrıntısı için yüz kutusundan dar kırpma (burun ~1.5 kat daha çok piksel)
+                boxes.append(preprocess.face_crop_box(face.bbox_xyxy, config.crop_aspect_hw,
+                                                      config.detail_face_crop_scale, config.crop_center_shift_up))
+            elif head_bbox is not None:
                 boxes.append(preprocess.head_crop_box(head_bbox, config.crop_aspect_hw, config.crop_head_scale))
             else:
                 boxes.append(preprocess.face_crop_box(face.bbox_xyxy, config.crop_aspect_hw, config.crop_face_scale,
@@ -460,7 +545,9 @@ class VggtOmegaService:
             "sharpness": round(face.sharpness, 1),
             "num_faces": face.num_faces,
             "crop_box": (box.c0, box.r0, box.width, box.height),
-            "crop_source": crop_mode if crop_mode != "head" else ("head_segmentation" if head_bbox is not None else "face_bbox"),
+            "crop_source": crop_mode if crop_mode != "head" else (
+                "face_detail" if config.detail_face_crop and slot in config.detail_face_crop_slots and face.source == "mesh"
+                else "head_segmentation" if head_bbox is not None else "face_bbox"),
             "face_mask_fraction": round(float(face_mask.mean()), 4),
             "accessory_fraction_in_face": round(accessory_fraction, 4),
             "head_mask_fraction": head_fraction,
@@ -476,6 +563,12 @@ class VggtOmegaService:
             stats = diagnostics.per_view[view.slot]
             label = SLOT_LABELS_TR[view.slot]
             mask = view.face_mask
+            if view.slot in EXTRA_SLOTS:
+                # ek görünümde yüz zorunlu değil (arkadan hiç yok): yalnız tanı bilgisi
+                stats["camera_center"] = np.round(geometry.camera_center(raw.world_to_camera[i]), 4).tolist()
+                stats["rotation_from_front_deg"] = round(geometry.relative_rotation_deg(
+                    raw.world_to_camera[front_index], raw.world_to_camera[i]), 2)
+                continue
             if mask.mean() < config.min_face_mask_fraction:
                 raise PipelineError("INSUFFICIENT_GEOMETRY", f"{label} fotoğrafta yüz alanı çok küçük.", view.slot)
             finite = np.isfinite(world_points[i]).all(axis=-1) & (raw.depth[i] > 0) & np.isfinite(raw.depth_conf[i])

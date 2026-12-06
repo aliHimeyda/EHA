@@ -77,6 +77,7 @@ async def create_reconstruction(
         headers={
             "X-Reconstruction-Id": reconstruction_id,
             "X-Pipeline": pipeline.kind,
+            "X-Surface-Version": getattr(pipeline.vggt_service, 'surface_version', pipeline.kind),
             "Cache-Control": "no-store",
             "Server-Timing": f"vggt;dur={timings.vggt_s * 1000:.0f}, head;dur={timings.head_s * 1000:.0f}",
         },

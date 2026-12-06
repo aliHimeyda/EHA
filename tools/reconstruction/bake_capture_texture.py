@@ -36,6 +36,20 @@ def linear(rgb):
     return np.where(rgb <= .04045, rgb/12.92, ((rgb+.055)/1.055)**2.4)
 
 
+def fill_atlas_gutters(texture, occupied):
+    """Fill empty UV texels so minification never blends skin with black gaps.
+
+    Sparse tiny charts can fall entirely between pixel centers. Empty atlas space
+    is padding, not measured surface; it must not initialize to black.
+    """
+    if not occupied.any():
+        raise ValueError('No rasterized UV texels')
+    nearest = distance_transform_edt(~occupied, return_distances=False, return_indices=True)
+    result = texture.copy()
+    result[~occupied] = texture[nearest[0][~occupied], nearest[1][~occupied]]
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--capture", type=Path, required=True)
@@ -43,6 +57,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--resolution", type=int, default=2048, choices=[1024, 2048, 4096])
     parser.add_argument("--atlas", type=Path, help="Reuse a previously saved UV atlas for this exact surface")
+    parser.add_argument("--surface", type=Path, help="Validated refinement with identical source topology")
+    parser.add_argument("--selection", choices=['best', 'blend'], default='best')
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     start = time.perf_counter()
@@ -50,6 +66,11 @@ def main():
         bundle = pickle.load(stream)
     data = np.load(args.capture/"surface_world.npz")
     vertices, faces, colors = data["vertices"], data["faces"], data["colors"]
+    if args.surface:
+        refined = np.load(args.surface)
+        if not np.array_equal(refined['faces'], faces) or refined['vertices'].shape != vertices.shape:
+            raise ValueError('Refinement changed source topology')
+        vertices = refined['vertices']
     source = trimesh.Trimesh(vertices, faces, process=False)
     print("Unwrapping captured mesh", flush=True)
     if args.atlas:
@@ -89,7 +110,7 @@ def main():
         rgb = np.array(Image.open(below_path).convert("RGB"))
         a, b = analyzer.analyze(front.original_rgb), analyzer.analyze(rgb)
         registered = None if a is None or b is None else _register(front, a, b, rgb.shape, frame, texture=True)
-        if registered is not None:
+        if registered is not None and registered[-1].get('tip_error_io', 1) <= .05:
             K, R, t, _, warp, info = registered
             original_to_projection = np.vstack([warp, [0, 0, 1]])
             camera = np.column_stack([R, t*frame.interocular-R@frame.origin])
@@ -97,6 +118,8 @@ def main():
                                          inverse=np.linalg.inv(original_to_projection),
                                          mask=np.isin(segmenter.segment_categories(rgb), [2, 3]).astype(np.float32), below=True))
             below_report = {"applied": True, **info}
+        elif registered is not None:
+            below_report = {"applied": False, "reason": "underside photo registration is too uncertain for sharp texture", **registered[-1]}
         analyzer.close()
     segmenter.close()
     size = args.resolution
@@ -154,7 +177,7 @@ def main():
                 continue
             test_rays = np.c_[np.broadcast_to(center, (len(selected), 3)), points[selected]-center]
             depth = world_scene.cast_rays(o3d.core.Tensor(test_rays.astype(np.float32)))["t_hit"].numpy()
-            visible = np.isfinite(depth) & (np.abs(depth-1)*distance[selected] < frame.interocular*.045)
+            visible = np.isfinite(depth) & (np.abs(depth-1)*distance[selected] < frame.interocular*.02)
             selected = selected[visible]
             if not len(selected):
                 continue
@@ -162,10 +185,16 @@ def main():
             selected = selected[mask]
             if not len(selected):
                 continue
-            weight = facing[selected]**8 * (4 if view.below else 1)
+            weight = facing[selected]**8 * (4 if view.below else 1.4 if view.slot == 'front' else 1)
             rgb = sample(view.rgb, xy[selected])
-            total[selected] += linear(rgb)*weight[:, None]
-            weights[selected] += weight
+            if args.selection == 'best':
+                better = weight > weights[selected]
+                ids = selected[better]
+                total[ids] = linear(rgb[better])*weight[better, None]
+                weights[ids] = weight[better]
+            else:
+                total[selected] += linear(rgb)*weight[:, None]
+                weights[selected] += weight
             coverage[view.slot] += len(selected)
         supported = weights > 1e-9
         color = np.clip(total/np.maximum(weights[:, None], 1e-9), 0, 1)
@@ -173,10 +202,7 @@ def main():
         fallback[supported] = srgb[supported]
         texture[yy, xx] = np.clip(np.rint(fallback), 0, 255).astype(np.uint8)
         observed[yy[supported], xx[supported]] = True
-    # Four-pixel atlas gutter only; keep unobserved surface colors separately marked.
-    distance, nearest = distance_transform_edt(~occupied, return_indices=True)
-    gutter = (~occupied) & (distance <= 4)
-    texture[gutter] = texture[nearest[0][gutter], nearest[1][gutter]]
+    texture = fill_atlas_gutters(texture, occupied)
     image = Image.fromarray(texture)
     image.save(args.output/"texture.png")
     Image.fromarray((observed*255).astype(np.uint8)).save(args.output/"observed_texels.png")
@@ -197,7 +223,8 @@ def main():
     assert len(reload.faces) == len(faces) and np.isfinite(reload.vertices).all()
     save_json(args.output/"texture_report.json", {
         "status": "success", "seconds": time.perf_counter()-start, "resolution": size,
-        "geometry_unchanged": True, "surface_triangles": len(faces), "observed_texels": int(observed.sum()),
+        "geometry_unchanged": not bool(args.surface), "selection": args.selection,
+        "surface_triangles": len(faces), "observed_texels": int(observed.sum()),
         "occupied_texels": int(occupied.sum()), "per_view_texels": coverage, "below": below_report,
         "glb_sha256": digest(path), "source_surface_sha256": digest(args.capture/"surface_world.npz"),
         "limitations": ["unobserved texels retain captured/interpolated vertex colors",

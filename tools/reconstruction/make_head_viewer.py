@@ -127,6 +127,17 @@ for(let i=0;i<rgb.length;i++) natural[i]=rgb[i]/255;
 for(let i=0;i<vid.length;i++){const c=palette[vid[i]%11]; byView.set(c,3*i);}
 const colorAttr=new THREE.BufferAttribute(natural.slice(),3); geo.setAttribute("color",colorAttr);
 const mat=new THREE.PointsMaterial({size:3,sizeAttenuation:false,vertexColors:true});
+if(__ROUNDPOINTS__){
+  const side=32, pixels=new Uint8Array(side*side*4);
+  for(let y=0;y<side;y++)for(let x=0;x<side;x++){
+    const edge=side*.47-Math.hypot(x+.5-side/2,y+.5-side/2);
+    const opacity=Math.round(255*THREE.MathUtils.clamp(edge+.5,0,1));
+    pixels.set([opacity,opacity,opacity,255],4*(y*side+x));
+  }
+  const disc=new THREE.DataTexture(pixels,side,side);
+  disc.magFilter=disc.minFilter=THREE.LinearFilter; disc.needsUpdate=true;
+  mat.alphaMap=disc; mat.alphaTest=.45;
+}
 const cloud=new THREE.Points(geo,mat); scene.add(cloud);
 const mv=new Float32Array(b64("__MV__").buffer), mf=new Uint32Array(b64("__MF__").buffer), mc=b64("__MC__");
 let surface=null;
@@ -135,8 +146,9 @@ if(mf.length){
   const mcol=new Float32Array(mc.length); for(let i=0;i<mc.length;i++) mcol[i]=mc[i]/255;
   mg.setAttribute("color",new THREE.BufferAttribute(mcol,3)); mg.setIndex(new THREE.BufferAttribute(mf,1));
   mg.computeVertexNormals();
-  const colored=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide});
-  const shaded=new THREE.MeshStandardMaterial({color:0xd9c2b0,roughness:.85,side:THREE.DoubleSide});
+  const faceSide=__FRONTSIDE__?THREE.FrontSide:THREE.DoubleSide;
+  const colored=new THREE.MeshBasicMaterial({vertexColors:true,side:faceSide});
+  const shaded=new THREE.MeshStandardMaterial({color:0xd9c2b0,roughness:.85,side:faceSide});
   surface=new THREE.Mesh(mg,colored); surface.visible=false; scene.add(surface);
   scene.add(new THREE.HemisphereLight(0xffffff,0x444444,1.2)); const key=new THREE.DirectionalLight(0xffffff,1.6);
   camera.add(key); key.position.set(1,1,2); scene.add(camera);
@@ -167,7 +179,8 @@ renderer.setAnimationLoop(()=>{
   controls.update();
   if(__SURFACEPOINTS__ && cloud.visible){
     const distance=camera.position.distanceTo(controls.target);
-    mat.size=pointSize*THREE.MathUtils.clamp(4.2/Math.max(distance,.2),.65,2.8);
+    const size=pointSize*THREE.MathUtils.clamp(4.2/Math.max(distance,.2),.65,2.8);
+    mat.size=__ROUNDPOINTS__?Math.min(size,13):size;
   }
   renderer.render(scene,camera);
 });
@@ -197,9 +210,11 @@ def write_html(path: Path, rid: str, positions, colors, view_ids, slots, mesh=No
     html = (HTML.replace("__RID__", rid[:8]).replace("__VERSION__", version)
             .replace("__NOSEFOCUS__", json.dumps(nose_focus))
             .replace("__NOSEBUTTON__", '<button data-v="nose-base">Burun altı</button>' if nose_focus else "")
-            .replace("__REARBUTTON__", '<button data-v="rear">Arka</button>' if version == "v12" else "")
-            .replace("__SURFACEPOINTS__", json.dumps(version in ("v10", "v11", "v12")))
-            .replace("__VIEWCOLORLABEL__", "En yakın kaynak görünüme göre renklendir" if version in ("v10", "v11", "v12")
+            .replace("__REARBUTTON__", '<button data-v="rear">Arka</button>' if version in ("v12", "v13", "v14", "v15") else "")
+            .replace("__SURFACEPOINTS__", json.dumps(version in ("v10", "v11", "v12", "v13", "v14", "v15")))
+            .replace("__FRONTSIDE__", json.dumps(version in ("v13", "v14", "v15")))
+            .replace("__ROUNDPOINTS__", json.dumps(version in ("v14", "v15")))
+            .replace("__VIEWCOLORLABEL__", "En yakın kaynak görünüme göre renklendir" if version in ("v10", "v11", "v12", "v13", "v14", "v15")
                      else "Görünüme göre renklendir")
             .replace("__NPOINTS__", f"{len(positions):,}").replace("__NTRI__", f"{len(mesh_f):,}")
             .replace("__MV__", base64.b64encode(np.ascontiguousarray(mesh_v, np.float32).tobytes()).decode())
@@ -219,8 +234,9 @@ def main() -> int:
     parser.add_argument("--background", choices=["white", "keep"], default="white")
     parser.add_argument("--conf-percentile", type=float, default=20.0)
     parser.add_argument("--max-points", type=int, default=500_000)
-    parser.add_argument("--version", choices=["v2", "v3"], default="v3",
-                        help="v2: görünüm başına ham noktalar; v3: kenar temizleme + güvene göre seçim + renk eşitleme + yüzey")
+    parser.add_argument("--version", choices=["v2", "v3", "v4"], default="v4",
+                        help="v2: görünüm başına ham noktalar; v3: kenar temizleme + güvene göre seçim + renk eşitleme + yüzey; "
+                             "v4: v3 + ön/45° görünümlerde dar yüz kırpması + profil silüetiyle burun ölçümü")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
@@ -237,10 +253,19 @@ def main() -> int:
         return 1
 
     mesh = None
-    if args.version == "v3":
+    if args.version in ("v3", "v4"):
         from backend.reconstruction.fusion import FusionConfig, fuse_head
 
-        fused = fuse_head(bundle, service.last_model_images, FusionConfig(conf_percentile=args.conf_percentile))
+        detail = None
+        if args.version == "v4":
+            main_images = service.last_model_images
+            result = service.reconstruct_face_detail(CaptureSet(rid, photos), bundle)
+            service.last_model_images = main_images
+            detail = result[:2] if result is not None else None
+            print("ayrıntı geçişi:", json.dumps(service.last_diagnostics.face_detail, ensure_ascii=False))
+        fused = fuse_head(bundle, service.last_model_images, FusionConfig(conf_percentile=args.conf_percentile),
+                          segment_categories=service._segmenter.segment_categories if args.version == "v4" else None,
+                          detail=detail)
         to_viewer = viewer_transform(bundle, fused.points)
         positions, colors, view_ids = to_viewer(fused.points), fused.colors, fused.view_ids
         if fused.mesh_vertices is not None and len(fused.mesh_faces):
@@ -251,7 +276,7 @@ def main() -> int:
     else:
         positions, colors, view_ids = collect_points(bundle, service.last_model_images, args.conf_percentile,
                                                      args.max_points)
-    slots = [view.slot for view in bundle.views]
+    slots = fused.stats["view_slots"] if args.version in ("v3", "v4") else [view.slot for view in bundle.views]
     from PIL import Image
 
     Image.fromarray(np.concatenate(list(service.last_model_images), axis=1)).save(args.out / "model_inputs.jpg")
