@@ -1,6 +1,7 @@
 import type { ApiErrorEnvelope, CaptureFiles, ErrorCode, ReconstructionResult, SourceSlot } from '@/contracts';
 import { config } from '@/config';
 import { AppError } from '@/core/errors';
+import { isDisplayMode, type DisplayMode } from '../displayMode';
 
 export type ReconstructionPhase = 'uploading' | 'processing' | 'downloading';
 
@@ -8,6 +9,8 @@ export interface ReconstructionRequestOptions {
   signal?: AbortSignal;
   onPhase?: (phase: ReconstructionPhase) => void;
   onUploadProgress?: (fraction: number) => void;
+  /** Görünüm modu (`X-EHA-Display`); verilmezse sunucunun ayarı. */
+  displayMode?: DisplayMode | null;
 }
 
 /**
@@ -17,7 +20,7 @@ export interface ReconstructionRequestOptions {
 export type ServerPipeline = 'team' | 'sample' | 'custom';
 
 /** API yanıtı: ham GLB baytları, `X-Reconstruction-Id` başlığındaki kimlik ve üretim hattı. */
-export type ReconstructionResponse = ReconstructionResult & { pipeline: ServerPipeline | null };
+export type ReconstructionResponse = ReconstructionResult & { pipeline: ServerPipeline | null; displayMode: DisplayMode | null };
 
 const PIPELINES = new Set<ServerPipeline>(['team', 'sample', 'custom']);
 
@@ -56,6 +59,7 @@ export function requestReconstructionWithProgress(
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${config.apiBaseUrl}/reconstructions`);
+    if (options.displayMode) xhr.setRequestHeader('X-EHA-Display', options.displayMode);
     xhr.responseType = 'arraybuffer';
     xhr.timeout = REQUEST_TIMEOUT_MS;
 
@@ -86,7 +90,13 @@ export function requestReconstructionWithProgress(
           return;
         }
         const pipeline = xhr.getResponseHeader('X-Pipeline')?.trim().toLowerCase() as ServerPipeline | undefined;
-        resolve({ reconstructionId, originalGlb: body, pipeline: pipeline && PIPELINES.has(pipeline) ? pipeline : null });
+        const display = xhr.getResponseHeader('X-EHA-Display')?.trim().toLowerCase();
+        resolve({
+          reconstructionId,
+          originalGlb: body,
+          pipeline: pipeline && PIPELINES.has(pipeline) ? pipeline : null,
+          displayMode: isDisplayMode(display) ? display : null,
+        });
         return;
       }
       reject(parseErrorResponse(xhr.status, body));

@@ -124,6 +124,31 @@ def export_v20_detail(bundle, result, builder):
     transform = next(v.transform for v in fit.views if v.view.slot == 'front')
     surface = bundle.surface
     from .display_surface import display_mode, finish_display_surface
+    if display_mode() in ('flame', 'remesh', 'ict'):
+        # V20.2 shape (F finishing) on a clean carrier mesh with a photo texture in the carrier's UVs.
+        # flame: FLAME topology/UV; remesh: template-free (V20 smoothed + decimated, xatlas UV);
+        # ict: ICT-FaceKit Light (MIT). Template parts not lying on V20 are never shown.
+        from .nose_silhouette import face_frame
+        from .flame_display import TIP_VERTEX, carrier_display_scene, flame_carrier
+        frame = face_frame(next(v for v in bundle.views if v.slot == 'front'))
+        verts, cols, finish = finish_display_surface(surface.mesh_vertices, surface.mesh_faces,
+                                                     surface.mesh_colors, frame)
+        mode = display_mode()
+        if mode == 'flame':
+            with np.load(builder.model.config.uv_atlas_path, allow_pickle=False) as z:
+                carrier = flame_carrier(template, {k: z[k] for k in ('render_to_template', 'render_faces', 'uv')})
+        elif mode == 'remesh':
+            from .display_carriers import remesh_carrier
+            carrier = remesh_carrier(transform.inverse(verts), surface.mesh_faces)
+        else:
+            from .display_carriers import ict_carrier
+            carrier = ict_carrier(template, builder.model.faces, builder.model.config.embedding_path,
+                                  transform.inverse(verts), surface.mesh_faces)
+        scene, report = carrier_display_scene(bundle, carrier, template[TIP_VERTEX], transform, verts,
+                                              surface.mesh_faces, cols, surface.mesh_colors, frame.interocular)
+        report.update(display_finish=finish, nostrils=surface.stats.get('nostrils'), backing=None,
+                      surface_stage_seconds=surface.stats.get('stage_seconds', {}), proxy=result.report)
+        return bind_detail(result.glb_bytes, scene, report=report)
     if display_mode() == 'direct':
         # The person is shown as the V20.2 surface only: no FLAME backing, fused vertex colours.
         # FLAME stays an invisible edit proxy inside the GLB (nose editor binding).

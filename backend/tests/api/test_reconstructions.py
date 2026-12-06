@@ -168,3 +168,13 @@ def test_health(client) -> None:
 def test_ids_are_lowercase_uuid4(client) -> None:
     rid = client.post("/reconstructions", files=photo_files(*REQUIRED)).headers["x-reconstruction-id"]
     assert str(uuid.UUID(rid)) == rid
+
+
+def test_display_mode_header_is_applied_per_request(client, monkeypatch) -> None:
+    monkeypatch.setenv("EHA_DISPLAY", "direct")
+    picked = client.post("/reconstructions", files=photo_files(*REQUIRED), headers={"X-EHA-Display": "ICT"})
+    assert picked.status_code == 200 and picked.headers["x-eha-display"] == "ict"
+    default = client.post("/reconstructions", files=photo_files(*REQUIRED))
+    assert default.headers["x-eha-display"] == "direct"           # no header: EHA_DISPLAY, override not leaked
+    unknown = client.post("/reconstructions", files=photo_files(*REQUIRED), headers={"X-EHA-Display": "rm -rf"})
+    assert unknown.headers["x-eha-display"] == "direct"           # unknown value: ignored

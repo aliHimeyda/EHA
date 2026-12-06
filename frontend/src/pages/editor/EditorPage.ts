@@ -17,6 +17,8 @@ import { ZoomControls } from '@/shared/components/ZoomControls';
 import { formatToolValue } from '@/shared/format';
 import { button, updateButton } from '@/shared/ui/button';
 import { badge, badgeClass } from '@/shared/ui/badge';
+import { DISPLAY_MODES, getDisplayMode, isDisplayMode, setDisplayMode } from '@/services/displayMode';
+import { startReconstruction } from '@/services/reconstructionFlow';
 import { openExportModal } from '../export/ExportModal';
 import { MobileToolPanel } from './MobileToolPanel';
 
@@ -75,7 +77,41 @@ export class EditorPage extends Component {
       onClick: () => editorActions.resetAll(),
     });
     this.bindUndoReset(undo, reset);
-    return h('div', { class: 'flex items-center gap-1.5 shrink-0' }, undo, reset);
+    return h('div', { class: 'flex items-center gap-1.5 shrink-0' }, this.displayModeControl(compact), undo, reset);
+  }
+
+  /**
+   * Görünüm modu seçici. Mod modeli üretirken uygulanır: değişince aynı fotoğraflarla model
+   * yeniden üretilir (burun ayarları sıfırlanır, önce onay istenir).
+   */
+  private displayModeControl(compact: boolean): HTMLElement {
+    const current = getDisplayMode();
+    const select = h(
+      'select',
+      {
+        class: `h-9 rounded-full bg-stage-raised border border-stage-line shadow-float font-label text-label-md text-stage-text cursor-pointer ${compact ? 'px-2 max-w-[7.5rem]' : 'px-3'}`,
+        'aria-label': 'Görünüm modu',
+        title: 'Görünüm modu — değişince model aynı fotoğraflarla yeniden üretilir',
+      },
+      current ? null : h('option', { value: '', disabled: true, selected: true }, 'Görünüm: sunucu ayarı'),
+      DISPLAY_MODES.map((m) =>
+        h('option', { value: m.value, title: m.hint, selected: m.value === current }, compact ? m.label : `Görünüm: ${m.label}`),
+      ),
+    ) as HTMLSelectElement;
+    this.listen(select, 'change', () => {
+      const chosen = select.value;
+      if (!isDisplayMode(chosen)) return;
+      const ok = window.confirm(
+        'Model bu görünüm moduyla aynı fotoğraflardan yeniden üretilecek (1–2 dakika). Burun ayarların sıfırlanır. Devam edilsin mi?',
+      );
+      if (!ok) {
+        select.value = current ?? '';
+        return;
+      }
+      setDisplayMode(chosen);
+      void startReconstruction();
+    });
+    return select;
   }
 
   /** Aktif açı rozeti; açı değişince yumuşakça yenilenir. */

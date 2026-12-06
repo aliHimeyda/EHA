@@ -11,6 +11,8 @@ Chosen by the user from a side-by-side test as variant "F" (k=0.35).
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import os
 
 import numpy as np
@@ -21,9 +23,26 @@ SKIN_EVEN_DIFFUSION = 300
 SKIN_EVEN_MAX_L = 18.0
 
 
+DISPLAY_MODES = ('direct', 'flame', 'remesh', 'ict')
+_display_override = contextvars.ContextVar('eha_display_override', default=None)
+
+
+@contextlib.contextmanager
+def display_mode_override(mode):
+    """Per-request display mode (X-EHA-Display header); falls back to EHA_DISPLAY when None/unknown."""
+    mode = (mode or '').strip().lower()
+    token = _display_override.set(mode if mode in DISPLAY_MODES else None)
+    try:
+        yield
+    finally:
+        _display_override.reset(token)
+
+
 def display_mode() -> str:
-    # direct: V20.2 surface only (default). flame: old FLAME backing around the surface.
-    return (os.environ.get('EHA_DISPLAY') or 'direct').strip().lower()
+    # direct: V20.2 surface only (default). Textured clean carriers (V20.2 shape, photo texture in the
+    # carrier's UVs): flame (FLAME), remesh (template-free), ict (ICT-FaceKit Light).
+    # anything else (e.g. backing): old FLAME backing around the surface.
+    return _display_override.get() or (os.environ.get('EHA_DISPLAY') or 'direct').strip().lower()
 
 
 def _nose_protection(vertices, frame):
