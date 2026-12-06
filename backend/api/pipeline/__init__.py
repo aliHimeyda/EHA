@@ -6,7 +6,7 @@ tek üretim çalışır; sıradaki istekler kilitte bekler.
 Hat türleri (``EHA_PIPELINE``):
   * ``team``: Emirhan'ın VGGT-Ω servisi + Hüsna'nın FLAME HeadBuilder'ı (``team.py``)
   * ``sample``: örnek kişinin GLB'si (``sample.py``), fotoğraflar yine denetlenir
-  * ``auto`` (varsayılan): gerçek hat kuruluysa ``team``, değilse eksikleri günlüğe yazıp ``sample``
+  * ``auto`` (isteğe bağlı): gerçek hat kuruluysa ``team``, değilse eksikleri günlüğe yazıp ``sample``
   * ``custom``: ``EHA_VGGT_SERVICE`` / ``EHA_HEAD_BUILDER`` fabrikaları
 """
 
@@ -105,7 +105,7 @@ def build_pipeline(settings: Settings) -> ReconstructionPipeline:
         if not missing:
             vggt_service, head_builder = create_team_pipeline(settings)
             pipeline = ReconstructionPipeline(
-                vggt_service, head_builder, label="team (VGGT-Ω → FLAME HeadBuilder)", kind="team"
+                vggt_service, head_builder, label=f"team ({settings.surface_version}: VGGT-Ω → FLAME + photo detail)", kind="team"
             )
             logger.info("pipeline ready: %s", pipeline.label)
             return pipeline

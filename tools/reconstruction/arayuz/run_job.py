@@ -75,7 +75,19 @@ def main() -> int:
                     extra[path.stem] = MediaFile(path.read_bytes(), CONTENT_TYPES[path.suffix.lower()])
         below = None
         try:
-            if version == "v8":
+            if len(sys.argv) > 5 and sys.argv[4] == '--reuse':
+                import pickle
+                from backend.reconstruction.image_io import decode_photo
+                cached = Path(sys.argv[5])
+                with (cached/'vggt_bundle.pkl').open('rb') as stream:
+                    bundle = pickle.load(stream)
+                for view in bundle.views:
+                    if view.slot not in capture.photos or not np.array_equal(
+                            decode_photo(capture.photos[view.slot], view.slot), view.original_rgb):
+                        raise ValueError('Cached inference does not match supplied photos')
+                images = np.load(cached/'model_images.npy')
+                result['inference_reused_from'] = str(cached)
+            elif version == "v8":
                 bundle = service.reconstruct(capture)
                 images = service.last_model_images.copy()
                 if "below" in extra:
@@ -89,8 +101,30 @@ def main() -> int:
             result.update(message=error.message, code=error.code, field=error.field)
             return 1
         rid = bundle.reconstruction_id
+        import pickle
+        with (out_dir / "vggt_bundle.pkl").open("wb") as stream:
+            pickle.dump(bundle, stream, protocol=pickle.HIGHEST_PROTOCOL)
+        np.save(out_dir / "model_images.npy", images)
 
-        if version in ("v1", "v2"):
+        if version == 'v20':
+            from backend.reconstruction.v20 import build_v20_surface
+            from backend.reconstruction.image_io import decode_photo
+            from backend.reconstruction.fusion import sample_surface
+            import trimesh
+            base_rgb = decode_photo(extra['below'], 'below') if 'below' in extra else None
+            fused = build_v20_surface(bundle, images, service._segmenter.segment_categories,
+                                      service._faces.analyze, base_rgb=base_rgb)
+            result.update(fused.stats)
+            vertices, mesh_faces, mesh_colors = fused.mesh_vertices, fused.mesh_faces, fused.mesh_colors
+            to_viewer = viewer.viewer_transform(bundle, fused.points)
+            positions, colors, view_ids = sample_surface(vertices, mesh_faces, mesh_colors, fused.points,
+                                                        fused.view_ids, 320_000)
+            np.savez_compressed(out_dir/'surface_world.npz', vertices=vertices, faces=mesh_faces, colors=mesh_colors)
+            exported = trimesh.Trimesh(vertices, mesh_faces, vertex_colors=mesh_colors, process=False)
+            (out_dir/'vggt_surface.glb').write_bytes(trimesh.exchange.gltf.export_glb(trimesh.Scene(exported), include_normals=True))
+            viewer.write_html(out_dir/'head_360.html', rid, to_viewer(positions), colors, view_ids,
+                              [v.slot for v in bundle.views], (to_viewer(vertices), mesh_faces, mesh_colors), version)
+        elif version in ("v1", "v2"):
             positions, colors, view_ids = viewer.collect_points(bundle, images, 20.0, 500_000)
             slots = [v.slot for v in bundle.views]
             viewer.write_html(out_dir / "head_360.html", rid, positions, colors, view_ids, slots)
@@ -176,7 +210,13 @@ def main() -> int:
 
                                 vertices, result["nostril_carve"] = carve_nostrils(
                                     vertices, fused.mesh_faces, *photo_context)
-                            if version != "v10":
+                            if version == "v20":
+                                from backend.reconstruction.nasal_quality import guarded_nostrils
+                                vertices, mesh_faces, mesh_colors, result["nostrils"] = guarded_nostrils(
+                                    vertices, mesh_faces, mesh_colors, *photo_context,
+                                    guard_views=tuple(v for v in bundle.views if v.slot in ('front', 'right_45', 'left_45')))
+                                result["nostril_rebuild"] = result["nostrils"]
+                            elif version != "v10":
                                 mesh_colors, result["nostrils"] = blend_under_nose_texture(
                                     vertices, fused.mesh_faces, mesh_colors, *photo_context,
                                     limit_dark=version in ("v15", *V16_FAMILY), strict_dark=version in V16_FAMILY,
@@ -198,6 +238,14 @@ def main() -> int:
             mesh = None
             if vertices is not None and len(mesh_faces):
                 mesh = (to_viewer(vertices), mesh_faces, mesh_colors)
+                # Preserve the exact selected version's surface before any FLAME
+                # completion; nostril rebuilding may change topology.
+                import trimesh
+                np.savez_compressed(out_dir / "surface_world.npz", vertices=vertices,
+                                    faces=mesh_faces, colors=mesh_colors)
+                exported = trimesh.Trimesh(vertices, mesh_faces, vertex_colors=mesh_colors, process=False)
+                (out_dir / "vggt_surface.glb").write_bytes(trimesh.exchange.gltf.export_glb(
+                    trimesh.Scene(exported), include_normals=True))
             slots = fused.stats.get("view_slots", [v.slot for v in bundle.views])
             viewer_options = {"nose_focus": nose_focus} if version in SURFACE_VERSIONS else {}
             viewer.write_html(out_dir / "head_360.html", rid, to_viewer(positions), colors,

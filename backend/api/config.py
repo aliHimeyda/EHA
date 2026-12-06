@@ -55,7 +55,7 @@ def _path(value: str | None, default: Path) -> Path:
 
 @dataclass(frozen=True)
 class Settings:
-    pipeline: PipelineMode = "auto"
+    pipeline: PipelineMode = "team"
     #: custom kipte servis fabrikaları, "paket.modul:fabrika" biçiminde (argümansız çağrılır)
     vggt_service: str | None = None
     head_builder: str | None = None
@@ -73,6 +73,7 @@ class Settings:
     )
     flame_uv_atlas: Path = REPO_ROOT / "models" / "flame" / "flame_uv_atlas.npz"
     device: str = "cuda"
+    surface_version: str = "v20"
 
     # ---- Örnek hat (sample)
     sample_glb: Path = API_ROOT / "samples" / "95_real_person.glb"
@@ -95,10 +96,13 @@ class Settings:
     def from_env(cls) -> "Settings":
         _load_dotenv(BACKEND_ROOT / ".env")
         env = os.environ.get
-        mode = (env("EHA_PIPELINE") or "auto").strip().lower()
+        mode = (env("EHA_PIPELINE") or "team").strip().lower()
         if mode not in PIPELINE_MODES:
             raise ValueError(f"EHA_PIPELINE yalnızca {', '.join(PIPELINE_MODES)} olabilir (gelen: {mode!r}).")
         origins = env("EHA_CORS_ORIGINS")
+        surface_version = (env('EHA_SURFACE_VERSION') or 'v20').strip().lower()
+        if surface_version not in ('v20', 'legacy'):
+            raise ValueError('EHA_SURFACE_VERSION v20 veya legacy olmalı.')
         return cls(
             pipeline=mode,  # type: ignore[arg-type]
             vggt_service=(env("EHA_VGGT_SERVICE") or "").strip() or None,
@@ -111,6 +115,7 @@ class Settings:
             flame_embedding=_path(env("EHA_FLAME_EMBEDDING"), cls.flame_embedding),
             flame_uv_atlas=_path(env("EHA_FLAME_UV_ATLAS"), cls.flame_uv_atlas),
             device=(env("EHA_DEVICE") or cls.device).strip(),
+            surface_version=surface_version,
             sample_glb=_path(env("EHA_SAMPLE_GLB"), cls.sample_glb),
             sample_delay_seconds=max(0.0, _float(env("EHA_SAMPLE_DELAY_SECONDS"), cls.sample_delay_seconds)),
             enable_video=_bool(env("EHA_ENABLE_VIDEO"), False),

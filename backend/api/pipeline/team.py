@@ -81,13 +81,32 @@ def missing_requirements(settings: Settings, *, check_gpu: bool = True) -> list[
 
 
 class TeamVggtService:
-    """``VggtOmegaService``'i API'ye bağlar. ``base`` fotoğrafı henüz hatta kullanılmadığı için ayıklanır."""
+    """API VGGT + V20 adaptörü; base fotoğrafı burun altı işlemine ayrılır."""
 
-    def __init__(self, service: Any) -> None:
+    def __init__(self, service: Any, *, surface_version: str = 'legacy') -> None:
         self._service = service
+        self.surface_version = surface_version
 
     def reconstruct(self, capture: CaptureSet) -> VggtBundle:
         photos = {slot: media for slot, media in capture.photos.items() if slot in PIPELINE_PHOTO_SLOTS}
+        if self.surface_version == 'v20':
+            from types import SimpleNamespace
+            from backend.reconstruction.v20 import V20Bundle, build_v20_surface
+            from backend.reconstruction.image_io import decode_photo
+            from backend.reconstruction.face_analysis import profile_from_segmentation
+            raw = self._service.reconstruct(replace(capture, photos=photos))
+            segment = self._service._segmenter.segment_categories
+            prepared = []
+            for view in raw.views:
+                face = self._service._faces.analyze(view.original_rgb)
+                if face is None:face = profile_from_segmentation(view.original_rgb, segment(view.original_rgb))
+                if face is None:raise PipelineError('FACE_NOT_FOUND', 'Yüz noktaları bulunamadı.', view.slot)
+                prepared.append(SimpleNamespace(slot=view.slot, face=face))
+            adapted = self._service._adapt_flame_landmarks(raw, prepared, self._service.last_diagnostics)
+            base = decode_photo(capture.photos['base'], 'base') if 'base' in capture.photos else None
+            surface = build_v20_surface(raw, self._service.last_model_images, segment,
+                                         self._service._faces.analyze, base_rgb=base)
+            return V20Bundle(raw.reconstruction_id, raw.views, adapted, surface, segment)
         if len(photos) != len(capture.photos):
             logger.info("reconstruction %s: alt açı fotoğrafı şimdilik modele katılmıyor", capture.reconstruction_id)
         return self._service.reconstruct(replace(capture, photos=photos))
@@ -101,7 +120,13 @@ class TeamHeadBuilder:
 
     def build_glb(self, bundle: VggtBundle) -> bytes:
         try:
-            result = self._builder.build_with_report(bundle)
+            from backend.reconstruction.v20 import V20Bundle
+            result = self._builder.build_with_report(bundle.flame_bundle if isinstance(bundle, V20Bundle) else bundle)
+            if isinstance(bundle, V20Bundle):
+                from backend.reconstruction.detail_export import export_v20_detail
+                final, detail_report = export_v20_detail(bundle, result, self._builder)
+                logger.info('reconstruction %s V20 detail: %s', bundle.reconstruction_id, detail_report)
+                return final
         except PipelineError as error:
             user_message = _USER_MESSAGES.get(error.code)
             logger.warning("reconstruction %s head builder: %s %s", bundle.reconstruction_id, error.code, error.message)
@@ -136,7 +161,7 @@ def create_team_pipeline(settings: Settings) -> tuple[TeamVggtService, TeamHeadB
             device=settings.device,
         ),
         # HeadBuilder FLAME ile eşlenen MediaPipe noktalarını (4, 33, 263, 61, 291, 98, 327) bekler.
-        flame_compatible_landmarks=True,
+        flame_compatible_landmarks=settings.surface_version != 'v20',
     )
     loaded_vggt = time.perf_counter()
     builder = HeadBuilder(
@@ -150,4 +175,4 @@ def create_team_pipeline(settings: Settings) -> tuple[TeamVggtService, TeamHeadB
         "team pipeline loaded: VGGT-Ω %.1fs, FLAME HeadBuilder %.1fs",
         loaded_vggt - started, time.perf_counter() - loaded_vggt,
     )
-    return TeamVggtService(service), TeamHeadBuilder(builder)
+    return TeamVggtService(service, surface_version=settings.surface_version), TeamHeadBuilder(builder)

@@ -22,6 +22,7 @@ class HeadBuildResult:
 
     glb_bytes: bytes
     report: dict
+    fit: object = None
 
 
 class HeadBuilder:
@@ -362,7 +363,8 @@ class HeadBuilder:
 
             return HeadBuildResult(
                 glb_bytes=glb_bytes,
-                report=report
+                report=report,
+                fit=fit,
             )
 
         except PipelineError:
