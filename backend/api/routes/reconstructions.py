@@ -44,7 +44,7 @@ async def create_reconstruction(
     left_45: UploadFile | None = File(None, description="Zorunlu · baş kişinin soluna ~45°"),
     right_90: UploadFile | None = File(None, description="İsteğe bağlı · sağ profil"),
     left_90: UploadFile | None = File(None, description="İsteğe bağlı · sol profil"),
-    base: UploadFile | None = File(None, description="İsteğe bağlı · alt açı (çene altından, burun tabanı görünür)"),
+    base: UploadFile | None = File(None, description="İsteğe bağlı · basal açı (baş geride, burun ucu kaş hizasında; iki burun deliği görünür)"),
     video: UploadFile | None = File(None, description="İsteğe bağlı · yalnızca video desteği açıksa"),
 ) -> Response:
     reconstruction_id = new_reconstruction_id()

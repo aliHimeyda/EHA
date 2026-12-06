@@ -8,3 +8,4 @@ opencv-python-headless
 mediapipe
 pytest
 open3d==0.19.0  # v3 füzyon ve yüzey (mesh)
+ultralytics==8.4.228  # YOLO26n Pose baş seçimi (EHA_YOLO)

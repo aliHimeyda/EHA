@@ -82,7 +82,7 @@ class HeadBuilder:
             bundle
         ).glb_bytes
 
-    def build_edit_proxy_with_report(self, bundle):
+    def build_edit_proxy_with_report(self, bundle, surface=None):
         """Canonical editing reference, not a replacement for the V20 surface.
 
         Requires a real, checked front landmark alignment. The original FLAME
@@ -104,14 +104,28 @@ class HeadBuilder:
         except ValueError as exc:
             raise PipelineError('INSUFFICIENT_GEOMETRY',
                 'Ön fotoğrafın 3B yüz noktaları düzenleme referansına hizalanamadı.', 'front') from exc
-        view = FittedView(front, aligned.transform, aligned.transform.head_to_camera(front.world_to_camera),
+        transform = aligned.transform
+        vertices = np.asarray(self.model.template, np.float64)
+        beta = np.zeros(self.config.shape_components)
+        surface_report = {'applied': False, 'reason': 'no V20 surface given'}
+        if surface is not None:
+            # Fit FLAME shape to the person's V20 surface so the edit proxy hugs it.
+            # Short, region-correct bindings let nose edits move only the nose detail.
+            from .surface_fit import fit_shape_to_surface
+            vertices, beta, transform, surface_report = fit_shape_to_surface(
+                self.model.template, self.model.shapedirs, self.model.faces, transform,
+                surface.mesh_vertices, surface.mesh_faces,
+                shape_bound=self.config.shape_bound, nose_weight=self.config.nose_weight)
+        vertices = np.ascontiguousarray(vertices, np.float32)
+        view = FittedView(front, transform, transform.head_to_camera(front.world_to_camera),
             np.empty((0,3),np.float32), aligned.inliers)
-        fit = FitResult(self.model.template, np.zeros(self.config.shape_components), (view,),
-            {'method':'checked_front_landmark_reference','rmse_m':aligned.rmse_m})
+        fit = FitResult(vertices, beta, (view,),
+            {'method':'checked_front_landmark_reference','rmse_m':aligned.rmse_m,'surface_fit':surface_report})
         image = np.full((self.config.texture_resolution,self.config.texture_resolution,3),127,np.uint8)
-        glb = self.exporter.export(self.model.template, image, bundle.reconstruction_id)
-        return HeadBuildResult(glb, {'editing_proxy':True,'proxy_shape':'canonical_reference_only',
-            'display_shape_source':'V20','alignment_rmse_m':aligned.rmse_m,
+        glb = self.exporter.export(vertices, image, bundle.reconstruction_id)
+        shape = 'v20_surface_fitted' if surface_report.get('applied') else 'canonical_reference_only'
+        return HeadBuildResult(glb, {'editing_proxy':True,'proxy_shape':shape,
+            'display_shape_source':'V20','alignment_rmse_m':aligned.rmse_m,'surface_fit':surface_report,
             'build_seconds':time.perf_counter()-started}, fit)
 
     def build_with_report(

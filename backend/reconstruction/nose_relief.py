@@ -314,9 +314,27 @@ def _underside_edge(mask: np.ndarray, start_row: int, cols: np.ndarray, stop_row
     return edge
 
 
+def _refine_underside_edge(lab: np.ndarray, edge: np.ndarray, cols: np.ndarray, io_px: float) -> np.ndarray:
+    """v20.2: segmentasyondan gelen alt kenarı her sütunda fotoğrafın renk geçişine (burun → arka plan) oturt."""
+    radius = min(14, max(3, int(0.075 * io_px)))
+    offsets = np.arange(-radius, radius + 1)
+    h = lab.shape[0]
+    out = edge.copy()
+    for i, col in enumerate(cols):
+        if not np.isfinite(edge[i]):
+            continue
+        rows = np.clip(int(edge[i]) + offsets, 2, h - 3)
+        gap = np.linalg.norm((lab[rows - 2, col] - lab[rows + 2, col]) * [0.65, 1.4, 1.4], axis=1)
+        score = gap - 0.28 * np.abs(offsets)
+        k = int(np.argmax(score))
+        if score[k] >= 5:
+            out[i] = rows[k]
+    return out
+
+
 def _fit_underside(mesh: np.ndarray, faces: np.ndarray, frame: NS.FaceFrame, profiles: dict,
                    heads: dict, limit: float = 0.07, down_all: bool = False,
-                   down_front: float | None = None) -> tuple[np.ndarray, dict]:
+                   down_front: float | None = None, photos: dict | None = None) -> tuple[np.ndarray, dict]:
     """Profil fotoğraflarında burun ucu ile üst dudak arasındaki alt kenarı ölç; burun altını yukarı/aşağı oturt.
 
     Yalnız burun altına yakın köşeler (kenara 0.16 göz arası mesafeden yakın) oynar; dudak ve sırt yerinde kalır.
@@ -352,9 +370,15 @@ def _fit_underside(mesh: np.ndarray, faces: np.ndarray, frame: NS.FaceFrame, pro
         near &= (tri[:, :, 1].max(1) >= start - 2) & (tri[:, :, 1].min(1) <= stop + 2)
         model = np.zeros((h, w), np.uint8)
         polys = np.round(tri[near]).astype(np.int32)
-        if len(polys):
+        if photos is not None:
+            # v20.2: tek fillPoly üst üste binen üçgenleri tek-çift kuralıyla siler; her üçgen ayrı doldurulur.
+            for polygon in polys:
+                cv2.fillConvexPoly(model, polygon, 1)
+        elif len(polys):
             cv2.fillPoly(model, list(polys), 1)
         photo_edge = _underside_edge(head, start, cols, stop)
+        if photos is not None and slot in photos:
+            photo_edge = _refine_underside_edge(photos[slot], photo_edge, cols, io_px)
         model_edge = _underside_edge(model.astype(bool), start, cols, stop)
         ok = np.isfinite(photo_edge) & np.isfinite(model_edge)
         if ok.sum() < 6:
@@ -519,7 +543,8 @@ def _measure(profiles: dict, mesh: np.ndarray) -> dict:
 
 def _refine_profile_fit(
     fused: FusedHead, bundle: VggtBundle, segment_categories: Callable[[np.ndarray], np.ndarray], passes: int = 3,
-    base_shaped: bool = False, flatten: bool = True, tip_round: bool = False,
+    base_shaped: bool = False, flatten: bool = True, tip_round: bool = False, lip_safe: bool = False,
+    precise_underside: bool = False,
 ) -> tuple[np.ndarray, np.ndarray | None, dict]:
     """v16: burun kökünden burun altına kadar iki profil hattına oturt (geri ve ileri). Yalnız orta hat çevresi oynar."""
     frame = NS.face_frame(bundle.views[0])
@@ -609,9 +634,18 @@ def _refine_profile_fit(
         # v17.3: burun altını önce katlanmasız zar olarak ger, sonra alt kenarı profillere oturt.
         from backend.reconstruction.nose_underside import flatten_nose_base
 
-        mesh, base_report = flatten_nose_base(mesh, fused.mesh_faces, frame)
+        # v20.1 (lip_safe): burun altı zarı ve dudak yumuşatması ağız çizgisine inmez, üst dudak düzleşmez.
+        mesh, base_report = flatten_nose_base(mesh, fused.mesh_faces, frame, lip_mouth_frac=0.30 if lip_safe else None)
+    photos = None
+    if precise_underside:
+        photos = {}
+        for view in bundle.views:
+            if view.slot in heads:
+                hh, ww = heads[view.slot].shape
+                small = cv2.resize(view.original_rgb, (ww, hh), interpolation=cv2.INTER_AREA)
+                photos[view.slot] = cv2.cvtColor(small, cv2.COLOR_RGB2LAB).astype(np.float32)
     mesh, underside = _fit_underside(mesh, fused.mesh_faces, frame, first_profiles, heads, down_all=not flatten,
-                                     down_front=0.22 if tip_round else None)
+                                     down_front=0.22 if tip_round else None, photos=photos)
     tip_report = None
     if tip_round:
         mesh, tip_report = _fit_tip_round(mesh, fused.mesh_faces, frame, first_profiles, heads)
@@ -627,11 +661,13 @@ def _refine_profile_fit(
 def refine_nose(
     fused: FusedHead, bundle: VggtBundle, segment_categories: Callable[[np.ndarray], np.ndarray],
     *, detail: bool = False, bridge_only: bool = False, dorsal_shape: bool = False, profile_fit: bool = False,
-    base_shaped: bool = False, flatten: bool = True, tip_round: bool = False,
+    base_shaped: bool = False, flatten: bool = True, tip_round: bool = False, lip_safe: bool = False,
+    precise_underside: bool = False,
 ) -> tuple[np.ndarray, np.ndarray | None, dict]:
     if profile_fit:
         return _refine_profile_fit(fused, bundle, segment_categories, base_shaped=base_shaped, flatten=flatten,
-                                   tip_round=tip_round)
+                                   tip_round=tip_round, lip_safe=lip_safe,
+                                   precise_underside=precise_underside)
     frame = NS.face_frame(bundle.views[0])
     vertices = fused.mesh_vertices
     if (frame is None or vertices is None or not len(vertices) or not np.isfinite(frame.rot).all()

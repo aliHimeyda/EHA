@@ -61,8 +61,27 @@ def head_crop_box(head_bbox_xyxy: np.ndarray, aspect_hw: float, head_scale: floa
     return CropBox(c0=int(round(cx - width / 2.0)), r0=int(round(cy - height / 2.0)), width=width, height=height)
 
 
+def _head_label_at_points(labels: np.ndarray, points: np.ndarray) -> int:
+    xy = np.rint(points).astype(int)
+    h, w = labels.shape
+    inside = ((xy >= 0) & (xy < (w, h))).all(axis=1)
+    seen = labels[xy[inside, 1], xy[inside, 0]]
+    votes = np.bincount(seen, minlength=2)
+    votes[0] = 0
+    return int(votes.argmax()) if votes.max() >= 2 else 0
+
+
+def guided_head_mask(mask: np.ndarray, points: np.ndarray) -> np.ndarray | None:
+    _, labels, stats, _ = cv2.connectedComponentsWithStats(mask.astype(np.uint8))
+    selected = _head_label_at_points(labels, points)
+    if not selected or stats[selected, cv2.CC_STAT_AREA] < 0.04 * mask.size:
+        return None
+    return labels == selected
+
+
 def head_bbox_from_categories(categories: np.ndarray, image_hw: tuple[int, int],
-                              head_categories=(1, 3), min_fraction: float = 0.01) -> np.ndarray | None:
+                              head_categories=(1, 3), min_fraction: float = 0.01,
+                              *, head_points: np.ndarray | None = None) -> np.ndarray | None:
     """Segmentasyon sınıflarından en büyük baş bileşeninin kutusu (orijinal piksel)."""
     height, width = image_hw
     if categories.shape != (height, width):
@@ -72,6 +91,11 @@ def head_bbox_from_categories(categories: np.ndarray, image_hw: tuple[int, int],
     if count < 2:
         return None
     largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    if head_points is not None:
+        matched = _head_label_at_points(labels, head_points)
+        if not matched:
+            return None
+        largest = matched
     if stats[largest, cv2.CC_STAT_AREA] < min_fraction * height * width:
         return None
     x, y, w, h = (int(v) for v in stats[largest, :4])

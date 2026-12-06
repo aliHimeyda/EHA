@@ -65,11 +65,13 @@ def bind_detail(canonical_bytes, scene, *, report=None):
     for material in deepcopy(detail.gltf.get('materials', [])):
         remap_texture(material); doc['materials'].append(material)
     bound_count = 0
+    gaps = []
     for mesh in deepcopy(detail.gltf['meshes']):
         for p in mesh['primitives']:
             xyz = accessor(detail, p['attributes']['POSITION'])
             hit = nearest.compute_closest_points(o3d.core.Tensor(xyz.astype(np.float32)))
             ids = triangles[hit['primitive_ids'].numpy()]
+            gaps.append(np.linalg.norm(hit['points'].numpy()-xyz,axis=1))
             b = hit['primitive_uvs'].numpy(); weights = np.c_[1-b.sum(axis=1),b]
             if not np.isfinite(weights).all():raise ValueError('Invalid deformation binding')
             p['attributes'] = {k:v+bases['accessors'] for k,v in p['attributes'].items()}
@@ -88,10 +90,20 @@ def bind_detail(canonical_bytes, scene, *, report=None):
     doc['scenes'][doc.get('scene',0)]['nodes'].extend([i+bases['nodes'] for i in roots])
     meta = {'surface_version':SURFACE_VERSION,'surface_revision':SURFACE_REVISION,
             'detail_binding':'flame_render_triangle_delta_v1','bound_vertices':bound_count,
+            'binding_gap_mm':_gap_stats(gaps),
             'quality': report or {}, 'anatomical_accuracy_verified':False}
     head['extras']['eha_reconstruction'] = meta
     doc['buffers'] = [{'byteLength':len(binary)}]
     return serialize_glb(GlbDocument(doc, bytes(binary))), meta
+
+
+def _gap_stats(gaps):
+    # Distance from each detail vertex to its FLAME proxy triangle (GLB units: metres).
+    # A fitted proxy keeps these short, so editor deformation stays region-correct.
+    if not gaps:return {}
+    g = np.concatenate(gaps)*1000.0
+    return {'mean':round(float(g.mean()),2),'p95':round(float(np.percentile(g,95)),2),
+            'over_10mm':round(float((g>10).mean()),4)}
 
 
 def export_v20_detail(bundle, result, builder):

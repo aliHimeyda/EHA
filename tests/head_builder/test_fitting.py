@@ -16,7 +16,7 @@ from backend.head_builder.alignment import SimilarityTransform
 from backend.head_builder.observations import project_world
 
 
-ROOT = Path(r"D:\YZ_Hackathon")
+ROOT = Path(__import__("os").environ.get("EHA_ROOT") or Path(__file__).resolve().parents[2])
 
 config = HeadBuilderConfig(
     model_path=ROOT / (

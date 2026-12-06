@@ -23,7 +23,7 @@ from backend.head_builder.builder import HeadBuilder
 from backend.head_builder.texture import rasterize_depth
 
 
-ROOT = Path(r"D:\YZ_Hackathon")
+ROOT = Path(__import__("os").environ.get("EHA_ROOT") or Path(__file__).resolve().parents[2])
 
 config = HeadBuilderConfig(
     model_path=ROOT / (

@@ -36,7 +36,11 @@ def geometry_front_reference(front, face, vertices, faces, frame):
     return replace(front,world_points=world), {'applied':True,'anchors':len(ids),'max_snap_io':float(movement.max())}
 
 
-def reliable_nasal_registration(report, *, max_rms_io=.025, max_tip_io=.04, max_base_width_error=.035):
+def reliable_nasal_registration(report, *, max_rms_io=.04, max_tip_io=.10, max_base_width_error=.035):
+    # The nostril position depends on the local nasal-base fit (base width error, kept strict).
+    # rms/tip are whole-face landmark errors; the local warp corrects them, so they are only sanity bounds.
+    # Measured on the test people: rms .028-.034, tip .02-.08, base .013-.028 io. The old .025/.04 bounds
+    # rejected every one of them and left the nostrils uncarved.
     if not report:
         return False
     values = [report.get('rms_io', np.inf), report.get('tip_error_io', np.inf), report.get('nasal_base_max_error_width',np.inf)]
@@ -44,7 +48,8 @@ def reliable_nasal_registration(report, *, max_rms_io=.025, max_tip_io=.04, max_
                 and values[2] <= max_base_width_error)
 
 
-def guarded_nostrils(vertices, faces, colors, front, front_face, rgb, below_face, frame, *, guard_views=()):
+def guarded_nostrils(vertices, faces, colors, front, front_face, rgb, below_face, frame, *, guard_views=(),
+                     guard_fallback=()):
     from backend.reconstruction.nose_underside import _register, blend_under_nose_texture, rebuild_nostrils
     if front_face is None or below_face is None:
         return vertices, faces, colors, {'applied': False, 'reason': 'missing face landmarks'}
@@ -66,9 +71,11 @@ def guarded_nostrils(vertices, faces, colors, front, front_face, rgb, below_face
     context = (front, front_face, rgb, below_face, frame)
     painted, _ = blend_under_nose_texture(vertices, faces, colors, *context, limit_dark=True, strict_dark=True)
     # Preserve observed asymmetry. Guard oblique views as well as the front.
+    # v20.2: soft carving (depth_ramp .7, no dark_carve). The v20 hard carve left streaky walls.
+    # If the front guard erases a visible nostril, retry with the two 90° profiles as the guard.
     v, f, c, result = rebuild_nostrils(vertices, faces, painted, *context, symmetry=0,
         nose_warp=False, down_limit=-.2, front_limit=.9, edge_softness=.03,
-        darken=.15, guard_views=guard_views or (front,), depth_ramp=.4, dark_carve=True)
+        darken=.15, guard_views=guard_views or (front,), guard_fallback=tuple(guard_fallback) or False)
     if not result.get('applied'):
         return vertices, faces, colors, {**result, 'registration': report, 'source_nose_preserved': True}
     return v, f, c, {**result, 'registration': report, 'geometry_registration':snap_report, 'symmetry_imposed': False}

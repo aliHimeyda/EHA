@@ -74,6 +74,13 @@ class Settings:
     flame_uv_atlas: Path = REPO_ROOT / "models" / "flame" / "flame_uv_atlas.npz"
     device: str = "cuda"
     surface_version: str = "v20"
+    #: YOLO26n Pose baş seçimi: auto (model dosyası varsa açık), true, false
+    yolo: str = "auto"
+    yolo_model: Path = REPO_ROOT / "models" / "yolo26n-pose.pt"
+
+    @property
+    def yolo_enabled(self) -> bool:
+        return self.yolo == "true" or (self.yolo == "auto" and self.yolo_model.is_file())
 
     # ---- Örnek hat (sample)
     sample_glb: Path = API_ROOT / "samples" / "95_real_person.glb"
@@ -116,6 +123,8 @@ class Settings:
             flame_uv_atlas=_path(env("EHA_FLAME_UV_ATLAS"), cls.flame_uv_atlas),
             device=(env("EHA_DEVICE") or cls.device).strip(),
             surface_version=surface_version,
+            yolo=(env("EHA_YOLO") or "auto").strip().lower(),
+            yolo_model=_path(env("EHA_YOLO_MODEL"), cls.yolo_model),
             sample_glb=_path(env("EHA_SAMPLE_GLB"), cls.sample_glb),
             sample_delay_seconds=max(0.0, _float(env("EHA_SAMPLE_DELAY_SECONDS"), cls.sample_delay_seconds)),
             enable_video=_bool(env("EHA_ENABLE_VIDEO"), False),

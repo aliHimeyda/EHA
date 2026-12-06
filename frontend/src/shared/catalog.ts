@@ -62,11 +62,11 @@ export const SLOT_COPY: Record<SourceSlot, SlotCopy> = {
     alt: 'Sol profil fotoğraf önizlemesi',
   },
   base: {
-    title: 'Alt açı (çene altı)',
-    mobileTitle: 'Alt açı (çene altı)',
-    hint: 'Burun tabanı ve kanatları görünür',
-    mobileHint: 'Burun tabanı ve kanatları görünür',
-    alt: 'Alt açı fotoğraf önizlemesi',
+    title: 'Basal (burun tabanı)',
+    mobileTitle: 'Basal (burun tabanı)',
+    hint: 'Baş iyice geride, burun ucu kaş hizasında; iki delik ve aradaki köprü net görünür',
+    mobileHint: 'Burun ucu kaş hizasında, iki delik görünür',
+    alt: 'Basal fotoğraf önizlemesi',
   },
   video: {
     title: 'Kısa video (5–10 sn)',

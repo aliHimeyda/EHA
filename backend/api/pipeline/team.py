@@ -83,10 +83,11 @@ def missing_requirements(settings: Settings, *, check_gpu: bool = True) -> list[
 class TeamVggtService:
     """API VGGT + V20 adaptörü; base fotoğrafı burun altı işlemine ayrılır."""
 
-    def __init__(self, service: Any, *, surface_version: str = 'legacy', proxy_builder=None) -> None:
+    def __init__(self, service: Any, *, surface_version: str = 'legacy', proxy_builder=None, proxy_fitter=None) -> None:
         self._service = service
         self.surface_version = surface_version
         self.proxy_builder = proxy_builder
+        self.proxy_fitter = proxy_fitter
 
     def reconstruct(self, capture: CaptureSet) -> VggtBundle:
         photos = {slot: media for slot, media in capture.photos.items() if slot in PIPELINE_PHOTO_SLOTS}
@@ -108,10 +109,14 @@ class TeamVggtService:
                 if face is None:raise PipelineError('FACE_NOT_FOUND', 'Yüz noktaları bulunamadı.', view.slot)
                 prepared.append(SimpleNamespace(slot=view.slot, face=face))
             adapted = self._service._adapt_flame_landmarks(raw, prepared, self._service.last_diagnostics)
+            # Cheap landmark-alignment check first: a bad front alignment fails before the expensive surface.
             proxy_result = self.proxy_builder(adapted) if self.proxy_builder is not None else None
             base = decode_photo(capture.photos['base'], 'base') if 'base' in capture.photos else None
             surface = build_v20_surface(raw, self._service.last_model_images, segment,
                                          self._service._faces.analyze, base_rgb=base)
+            if self.proxy_fitter is not None:
+                # FLAME shape + similarity fitted to the finished V20.2 surface (edit proxy hugs the person).
+                proxy_result = self.proxy_fitter(adapted, surface)
             return V20Bundle(raw.reconstruction_id, raw.views, adapted, surface, segment, proxy_result)
         if len(photos) != len(capture.photos):
             logger.info("reconstruction %s: alt açı fotoğrafı şimdilik modele katılmıyor", capture.reconstruction_id)
@@ -128,7 +133,7 @@ class TeamHeadBuilder:
         try:
             from backend.reconstruction.v20 import V20Bundle
             if isinstance(bundle,V20Bundle):
-                result = bundle.proxy_result or self._builder.build_edit_proxy_with_report(bundle.flame_bundle)
+                result = bundle.proxy_result or self._builder.build_edit_proxy_with_report(bundle.flame_bundle, bundle.surface)
             else:result = self._builder.build_with_report(bundle)
             if isinstance(bundle, V20Bundle):
                 from backend.reconstruction.detail_export import export_v20_detail
@@ -148,6 +153,14 @@ class TeamHeadBuilder:
             bundle.reconstruction_id, stages, report.get("refinement_status"), report.get("refinement_factor") or 0.0,
         )
         return result.glb_bytes
+
+
+def _load_yolo(settings: Settings):
+    if not settings.yolo_enabled:
+        return None
+    from backend.reconstruction.yolo_pose import YoloPose
+    logger.info("YOLO26n Pose baş seçimi açık: %s", settings.yolo_model)
+    return YoloPose(settings.yolo_model)
 
 
 def create_team_pipeline(settings: Settings) -> tuple[TeamVggtService, TeamHeadBuilder]:
@@ -170,6 +183,7 @@ def create_team_pipeline(settings: Settings) -> tuple[TeamVggtService, TeamHeadB
         ),
         # HeadBuilder FLAME ile eşlenen MediaPipe noktalarını (4, 33, 263, 61, 291, 98, 327) bekler.
         flame_compatible_landmarks=settings.surface_version != 'v20',
+        yolo=_load_yolo(settings),
     )
     loaded_vggt = time.perf_counter()
     builder = HeadBuilder(
@@ -185,4 +199,5 @@ def create_team_pipeline(settings: Settings) -> tuple[TeamVggtService, TeamHeadB
         loaded_vggt - started, time.perf_counter() - loaded_vggt,
     )
     return TeamVggtService(service, surface_version=settings.surface_version,
-        proxy_builder=builder.build_edit_proxy_with_report if settings.surface_version == 'v20' else None), TeamHeadBuilder(builder)
+        proxy_builder=builder.build_edit_proxy_with_report if settings.surface_version == 'v20' else None,
+        proxy_fitter=builder.build_edit_proxy_with_report if settings.surface_version == 'v20' else None), TeamHeadBuilder(builder)

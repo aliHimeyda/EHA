@@ -47,10 +47,13 @@ export const CAPTURE_CONFIG = {
   /** Kurulum anında yüz kutusunun kenara uzaklığı: kenardan çıkan yüz profil sayılmaz. */
   profileEdgeMargin: 0.06,
 
-  /** Alt açı: nötr bakışa göre çene yukarıda (ölçülen eğim). MediaPipe ~41°'ye kadar ölçebiliyor. */
-  baseMinPitch: 28,
-  baseMaxPitch: 50,
-  baseMaxYaw: 12,
+  /**
+   * Basal açı (rinoplasti standardı): baş iyice geride, burun ucu kaş hizasında, iki delik ve columella görünür.
+   * MediaPipe ~41°'ye kadar ölçebildiği için alt sınır bu tavana yakın tutulur; sağa/sola dönüş sıkı.
+   */
+  baseMinPitch: 34,
+  baseMaxPitch: 55,
+  baseMaxYaw: 8,
 
   /**
    * Gözlük: göz kutusunda (alına bağlı olmayan) aksesuar pikseli payı. Ölçümde gözlüklü

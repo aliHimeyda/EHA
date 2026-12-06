@@ -13,7 +13,7 @@ from backend.head_builder.fitting import FitResult
 from backend.head_builder.nose_refinement import NoseRefiner
 
 
-ROOT = Path(r"D:\YZ_Hackathon")
+ROOT = Path(__import__("os").environ.get("EHA_ROOT") or Path(__file__).resolve().parents[2])
 
 config = HeadBuilderConfig(
     model_path=ROOT / (
