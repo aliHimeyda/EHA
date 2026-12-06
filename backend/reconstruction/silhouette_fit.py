@@ -1,26 +1,73 @@
-"""Profil kamerasının hizası ve fotoğraftan yüz dış hattının ölçümü."""
+"""v6: 3B baş modelini fotoğraflardaki gerçek dış hatta (silüet) zorlar. Sözleşme dışı, iç kullanım.
+
+Fotoğraftaki baş maskesi (segmentasyon) "doğru" kabul edilir; VGGT'nin 3B tahmini ona uydurulur:
+  1. Profil kamerası oturtma: diğer görünümlerin (ön + 45°) noktaları profil kamerasından bakılınca yüzün dış
+     hattı fotoğraftakiyle örtüşene kadar profil kamerasının konumu/yönü küçük adımlarla düzeltilir. Profil
+     görünümünün kendi noktaları da düzeltilmiş kameraya göre yeniden yerleştirilir.
+  2. Taşanı kes: fotoğraf maskesinin dışına düşen 3B noktalar silinir.
+  3. İçeride kalanı it: profil fotoğrafında yüz hattı 3B modelden dışarıdaysa, o satırdaki en dıştaki noktalar
+     fotoğraf hattına kadar (kamera görüntü düzleminde) dışarı itilir. Saç satırları itilmez.
+  4. Alttan görünüm yalnız burun deliği bölgesine nokta verir; önce yüze ölçekli ICP ile oturtulur.
+"""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Callable
 
 import numpy as np
 
-from backend.contracts import ViewObservation
+from backend.contracts import VggtBundle, ViewObservation
 from backend.reconstruction import nose_silhouette as NS
 
 PROFILE_SLOTS = ("right_90", "left_90")
-HEAD_CATEGORIES = (1, 2, 3)
+CARVE_SLOTS = ("front", "right_45", "left_45", "right_90", "left_90")
+MODEL_SLOTS = ("front", "right_45", "left_45")
+HEAD_CATEGORIES = (1, 2, 3)   # saç, vücut derisi, yüz derisi
 SKIN_CATEGORIES = (2, 3)
 
 
 @dataclass(frozen=True)
 class SilhouetteConfig:
-    work_height: int = 900
+    work_height: int = 900                 # maskeler bu yüksekliğe küçültülerek işlenir
     refine_max_rot_deg: float = 20.0
-    refine_max_shift_io: float = 0.6
+    refine_max_shift_io: float = 0.6       # gözler arası mesafe cinsinden
+    carve_tolerance_frac: float = 0.012    # maske, baş yüksekliğinin bu oranı kadar genişletilir
+    carve_profile_tolerance_frac: float = 0.012  # profil görünümleri için (v7: 0.004)
+    carve_max_removed: float = 0.12        # bir görünüm bundan fazlasını silecekse o görünüm atlanır (hizasız)
+    carve_min_views: int = 1               # nokta en az bu kadar görünümün dışında kalırsa silinir (v7: 2)
+    push_min_px_frac: float = 0.004        # baş yüksekliğine oran; bundan küçük boşluk itilmez
+    push_max_io: float = 0.35              # bundan büyük boşluk güvenilmez sayılır, itilmez
+    push_passes: int = 1                   # itme turu (her tur yeniden ölçer)
+    push_mesh: bool = False                # Poisson yüzeyi burun ucunu yuvarlayıp içeri çeker: yüzey de itilir
+    snap_nose: bool = False                # burun satırlarında 3B hat doğrudan fotoğraf hattına taşınır (iki yön)
+    snap_row_sigma: float = 0.7
+    nose_only: bool = False                # v8: yalnız burun satırları ve burun çevresi (yan) noktaları oynar
+    nose_lateral_sigma_io: float = 0.35    # v8: burun ortasından yana doğru etkinin azalması (Gauss)
+    snap_gain: float = 1.0                 # her turda farkın uygulanan oranı (v8: 0.5 → iki profil uzlaşır)
+    snap_any_head: bool = False            # v8: burun satırında hat bıyık/saç da olsa (fotoğraftaki gerçek hat) taşınır
+    push_falloff_io: float = 0.35          # itme, en dıştaki noktadan içeri bu derinliğe kadar azalarak uygulanır
+    push_row_sigma: float = 2.0            # satırlar arası yumuşatma (küçültülmüş piksel)
+    below_icp_max_rmse_io: float = 0.04    # alttan görünüm ICP sonrası bu hatadan büyükse kullanılmaz
+    nostril_halfwidth_io: float = 0.45
+    nostril_above_tip_io: float = 0.05
+    nostril_below_tip_io: float = 0.40
+    nostril_depth_io: float = 0.45
 
 
+# v7: maviyi (fotoğraf hattı) esas alan ayar. Kesim için en az 2 görünümün onayı (tek kameranın küçük hatası yüzde
+# delik açmasın), profillerde dar tolerans, itmede eşik yok ve iki tur.
+V7 = SilhouetteConfig(carve_profile_tolerance_frac=0.004, carve_min_views=2, push_min_px_frac=0.0005,
+                      push_max_io=0.6, push_passes=3, push_mesh=True, snap_nose=True)
+
+
+# v8: v3 birleştirmesine dokunmaz; yalnız burun (göz hizası → burun altı, orta hat çevresi) profil fotoğraflarının
+# hattına iki yönde taşınır. Kesim yok.
+V8 = SilhouetteConfig(push_min_px_frac=0.0005, push_max_io=0.6, push_passes=8, push_mesh=True, snap_nose=True,
+                      nose_only=True, snap_gain=0.5, snap_any_head=True)
+
+
+# ---------------------------------------------------------------------------------------------- yardımcılar
 def _rot(rx: float, ry: float, rz: float) -> np.ndarray:
     a, b, c = np.radians([rx, ry, rz])
     Rx = np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]])
@@ -142,6 +189,7 @@ def _smooth1d(x: np.ndarray, valid: np.ndarray, sigma: float) -> np.ndarray:
     return np.where(den > 1e-6, num / np.maximum(den, 1e-6), 0.0)
 
 
+# ---------------------------------------------------------------------------------------------- 1) kamera
 def refine_profile_camera(view: ViewObservation, categories: np.ndarray, model_points: np.ndarray,
                           frame: NS.FaceFrame, cfg: SilhouetteConfig, *, exclude_nose: bool = False
                           ) -> tuple[np.ndarray, dict]:
@@ -206,3 +254,156 @@ def refine_profile_camera(view: ViewObservation, categories: np.ndarray, model_p
     if not best < before:
         return np.eye(4), {**report, "status": "no_gain"}
     return T, {**report, "status": "applied"}
+
+
+def apply_camera_fix(view: ViewObservation, T: np.ndarray) -> ViewObservation:
+    inv = np.linalg.inv(T)
+    pts = view.world_points.astype(np.float64)
+    moved = pts @ inv[:3, :3].T + inv[:3, 3]
+    w2c = view.world_to_camera.astype(np.float64) @ T
+    return replace(view, world_points=moved.astype(view.world_points.dtype),
+                   world_to_camera=w2c.astype(view.world_to_camera.dtype))
+
+
+def refine_cameras(bundle: VggtBundle, segment_categories: Callable[[np.ndarray], np.ndarray],
+                   model_points: np.ndarray, frame: NS.FaceFrame, cfg: SilhouetteConfig,
+                   stats: dict) -> tuple[VggtBundle, dict]:
+    cats = {}
+    views = list(bundle.views)
+    for i, view in enumerate(views):
+        if view.slot not in PROFILE_SLOTS:
+            continue
+        cats[view.slot] = segment_categories(view.original_rgb)
+        T, rep = refine_profile_camera(view, cats[view.slot], model_points, frame, cfg)
+        stats.setdefault("camera_fit", {})[view.slot] = rep
+        if rep["status"] == "applied":
+            views[i] = apply_camera_fix(view, T)
+    return replace(bundle, views=tuple(views)), cats
+
+
+# ---------------------------------------------------------------------------------------------- 2) kes
+def carve(points: np.ndarray, bundle: VggtBundle, cats: dict, cfg: SilhouetteConfig, stats: dict) -> np.ndarray:
+    """Fotoğraf baş maskesinin (genişletilmiş) dışına düşen noktalar için False dönen maske."""
+    import cv2
+
+    outside_count = np.zeros(len(points), np.int32)
+    report = {}
+    for view in bundle.views:
+        if view.slot not in CARVE_SLOTS or view.slot not in cats:
+            continue
+        scale = _work_scale(view, cfg)
+        cam = Camera(view, scale)
+        photo = _photo(view, cats[view.slot], scale)
+        tol = cfg.carve_profile_tolerance_frac if view.slot in PROFILE_SLOTS else cfg.carve_tolerance_frac
+        r = max(int(tol * photo.height_px), 1)
+        mask = cv2.dilate(photo.head.astype(np.uint8), np.ones((2 * r + 1, 2 * r + 1), np.uint8)) > 0
+        uv, z = cam.project(points)
+        u, v = np.round(uv[:, 0]).astype(int), np.round(uv[:, 1]).astype(int)
+        inside_img = (z > 0) & (u >= 0) & (u < mask.shape[1]) & (v >= 0) & (v < mask.shape[0])
+        out = np.zeros(len(points), bool)
+        out[inside_img] = ~mask[v[inside_img], u[inside_img]]
+        frac = float(out.mean())
+        if frac > cfg.carve_max_removed:
+            report[view.slot] = {"status": "skipped_misaligned", "would_remove_pct": round(100 * frac, 2)}
+            continue
+        report[view.slot] = {"status": "applied", "outside": int(out.sum())}
+        outside_count += out
+    keep = outside_count < cfg.carve_min_views
+    report["removed"] = int((~keep).sum())
+    stats["carve"] = report
+    return keep
+
+
+# ---------------------------------------------------------------------------------------------- 3) it
+def push_out(points: np.ndarray, bundle: VggtBundle, cats: dict, frame: NS.FaceFrame, cfg: SilhouetteConfig,
+             stats: dict) -> np.ndarray:
+    pts = points.astype(np.float64).copy()
+    report = {}
+    for view in [v for _ in range(cfg.push_passes) for v in bundle.views]:
+        if view.slot not in PROFILE_SLOTS or view.slot not in cats:
+            continue
+        scale = _work_scale(view, cfg)
+        cam = Camera(view, scale)
+        photo = _photo(view, cats[view.slot], scale)
+        side = _side(cam, frame)
+        lo, hi, io_px = _rows(cam, frame, photo.head.shape)
+        p_ext, skin = _photo_extreme(photo, side, lo, hi)
+        uv, z = cam.project(pts)
+        m_ext = _model_extreme(uv, side, lo, hi)
+        gap = p_ext - m_ext
+        ok = skin & np.isfinite(gap) & (gap > cfg.push_min_px_frac * photo.height_px) & (gap < cfg.push_max_io * io_px)
+        gap = _smooth1d(np.where(ok, gap, 0.0), np.isfinite(m_ext) & np.isfinite(p_ext) & skin, cfg.push_row_sigma)
+        gap = np.where(ok | (gap > 0) & skin, np.maximum(gap, 0), 0.0)
+        snapped = 0
+        if cfg.nose_only:
+            gap = np.zeros_like(gap)
+        if cfg.snap_nose:
+            # burun kökü (göz hizası) → burun altı: kırmızı hat mavi hatta birebir taşınır (dışarı ya da içeri)
+            n0, n1 = _nose_rows(cam, frame, lo, hi)
+            raw = p_ext[n0:n1] - m_ext[n0:n1]
+            row_ok = np.isfinite(p_ext[n0:n1]) if cfg.snap_any_head else skin[n0:n1]
+            valid = row_ok & np.isfinite(raw) & (np.abs(raw) < cfg.push_max_io * io_px)
+            gap[n0:n1] = np.where(valid, cfg.snap_gain * _smooth1d(np.where(valid, raw, 0.0), valid, cfg.snap_row_sigma),
+                                  gap[n0:n1])
+            snapped = int(valid.sum())
+        rows = np.round(uv[:, 1]).astype(int)
+        in_rows = (rows >= lo) & (rows < hi) & (z > 0)
+        g = np.zeros(len(pts))
+        depth_behind = np.full(len(pts), np.inf)
+        g[in_rows] = gap[rows[in_rows] - lo]
+        depth_behind[in_rows] = m_ext[rows[in_rows] - lo] - side * uv[in_rows, 0]
+        weight = np.clip(1.0 - depth_behind / (cfg.push_falloff_io * io_px), 0.0, 1.0)
+        if cfg.nose_only:
+            lateral = frame.to_face(pts)[:, 0] - frame.tip[0]
+            weight *= np.exp(-0.5 * (lateral / (cfg.nose_lateral_sigma_io * frame.interocular)) ** 2)
+        shift_px = side * g * weight
+        move = cam.px_to_world_x(shift_px, z)
+        moved = np.abs(shift_px) > 0.05
+        pts[moved] += move[moved]
+        report[f"{view.slot}#{sum(k.startswith(view.slot) for k in report) + 1}"] = {"rows_pushed": int(ok.sum()), "nose_rows_snapped": snapped, "rows": int(hi - lo),
+                             "points_moved": int(moved.sum()),
+                             "max_push_io": round(float(gap.max() / io_px) if len(gap) else 0.0, 4)}
+    stats["push_out"] = report
+    return pts.astype(points.dtype)
+
+
+# ---------------------------------------------------------------------------------------------- 4) alttan
+def nostril_zone(q: np.ndarray, frame: NS.FaceFrame, cfg: SilhouetteConfig) -> np.ndarray:
+    io = frame.interocular
+    tx, ty, tz = frame.tip
+    return ((np.abs(q[:, 0] - tx) < cfg.nostril_halfwidth_io * io)
+            & (q[:, 1] > ty - cfg.nostril_above_tip_io * io)
+            & (q[:, 1] < min(ty + cfg.nostril_below_tip_io * io, frame.mouth_down - 0.15 * io))
+            & (q[:, 2] > tz - cfg.nostril_depth_io * io))
+
+
+def fit_below(points: np.ndarray, reference: np.ndarray, frame: NS.FaceFrame, cfg: SilhouetteConfig
+              ) -> tuple[np.ndarray | None, np.ndarray | None, dict]:
+    """Alttan görünümün noktalarını ölçekli ICP ile yüze oturtur. (dönüşüm 4x4, burun deliği maskesi, rapor)."""
+    import open3d as o3d
+
+    io = frame.interocular
+    q_ref = frame.to_face(reference)
+    # burun + dudak üstü + çene: alttan görünümün de gördüğü bölge
+    near = (np.abs(q_ref[:, 0] - frame.tip[0]) < 1.2 * io) & (q_ref[:, 1] > frame.tip[1] - 0.6 * io)
+    tgt = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(reference[near]))
+    src = o3d.geometry.PointCloud(o3d.utility.Vector3dVector(points))
+    tgt = tgt.voxel_down_sample(0.01 * io)
+    src_d = src.voxel_down_sample(0.01 * io)
+    T = np.eye(4)
+    # kaba başlangıç: ağırlık merkezleri ve ölçek (yüzün alt yarısı)
+    est = o3d.pipelines.registration.TransformationEstimationPointToPoint(with_scaling=True)
+    result = None
+    for dist in (0.5 * io, 0.25 * io, 0.12 * io, 0.06 * io):
+        result = o3d.pipelines.registration.registration_icp(
+            src_d, tgt, dist, T, est, o3d.pipelines.registration.ICPConvergenceCriteria(max_iteration=60))
+        T = result.transformation
+    rmse = float(result.inlier_rmse) / io if result is not None else np.inf
+    fitness = float(result.fitness) if result is not None else 0.0
+    report = {"icp_rmse_io": round(rmse, 4), "icp_fitness": round(fitness, 3),
+              "scale": round(float(np.cbrt(abs(np.linalg.det(T[:3, :3])))), 4)}
+    if not (rmse < cfg.below_icp_max_rmse_io and fitness > 0.3):
+        return None, None, {**report, "status": "rejected_fit"}
+    moved = points @ T[:3, :3].T + T[:3, 3]
+    zone = nostril_zone(frame.to_face(moved), frame, cfg)
+    return T, zone, {**report, "status": "applied", "nostril_points": int(zone.sum())}
