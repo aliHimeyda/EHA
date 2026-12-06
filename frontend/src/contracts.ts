@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------- Görünümler ve yükleme alanları
 
 export type StandardView = 'front' | 'right_45' | 'left_45' | 'right_90' | 'left_90' | 'base';
-/** `base`: alt açı (çene altından). Sözleşme v1'e eklenen isteğe bağlı fotoğraf alanıdır. */
+/** `base`: basal açı (baş geride, burun ucu kaş hizasında; burun tabanı ve delikler). Sözleşme v1'e eklenen isteğe bağlı fotoğraf alanıdır. */
 export type PhotoSlot = StandardView;
 export type SourceSlot = PhotoSlot | 'video';
 export type CompareMode = 'side_by_side' | 'wipe';

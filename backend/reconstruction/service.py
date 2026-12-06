@@ -36,6 +36,7 @@ from backend.reconstruction.face_analysis import (
 )
 from backend.reconstruction.image_io import decode_photo
 from backend.reconstruction.vggt_omega_runner import RawPrediction
+from backend.reconstruction.yolo_pose import YoloPose, match_head
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +81,7 @@ class ReconstructionDiagnostics:
     reconstruction_id: str = ""
     model_hw: tuple[int, int] = (0, 0)
     per_view: dict[str, dict[str, Any]] = field(default_factory=dict)
+    yolo: dict[str, dict[str, Any]] = field(default_factory=dict)
     inference_ms: float = 0.0
     peak_vram_gb: float = 0.0
     face_detail: dict[str, Any] | None = None  # v4 ayrıntı geçişi raporu
@@ -153,6 +155,7 @@ class VggtOmegaService:
         head_segmenter: HeadSegmenter | None = None,
         runner: PredictionRunner | None = None,
         flame_compatible_landmarks: bool = False,
+        yolo: YoloPose | None = None,
     ) -> None:
         self.config = config or ReconstructionConfig()
         self._flame_compatible_landmarks = flame_compatible_landmarks
@@ -172,6 +175,7 @@ class VggtOmegaService:
             )
         # Segmentasyon iki işte kullanılır: arka planı beyazlatma ("white" kipinde) ve profil yedeği (her kipte).
         self._segmenter = head_segmenter
+        self._yolo = yolo
         if runner is None:
             from backend.reconstruction.vggt_omega_runner import VggtOmegaRunner
 
@@ -399,6 +403,7 @@ class VggtOmegaService:
 
     def _analyze_view(self, slot: str, capture: CaptureSet):
         rgb = decode_photo(capture.photos[slot], slot)  # type: ignore[index, arg-type]
+        poses = self._yolo.predict(rgb) if self._yolo is not None else None
         categories = self._segmenter.segment_categories(rgb)
         analysis = self._faces.analyze(rgb)
         if analysis is None and slot.endswith("_90"):
@@ -406,6 +411,16 @@ class VggtOmegaService:
             analysis = profile_from_segmentation(rgb, categories)
         face = check_view(slot, analysis, self.config)
         head_bbox = preprocess.head_bbox_from_categories(categories, rgb.shape[:2])
+        if poses is not None:
+            # YOLO26n Pose yalnız doğru baş bileşenini seçmeye yardım eder; geometri üretmez.
+            points = match_head(poses, face.bbox_xyxy)
+            guided = preprocess.head_bbox_from_categories(categories, rgb.shape[:2], head_points=points)
+            self.last_diagnostics.yolo[slot] = {
+                "points": points.tolist(), "used": guided is not None,
+                "crop_changed": guided is not None and not np.array_equal(guided, head_bbox),
+            }
+            if guided is not None:
+                head_bbox = guided
         return slot, rgb, face, head_bbox
 
     def _analyze_extra(self, slot: str, media: MediaFile):
@@ -523,6 +538,14 @@ class VggtOmegaService:
         head_fraction = None
         if self.config.background_mode == "white":
             head_mask = self._segmenter.segment_head(model_rgb) | face_mask
+            guide = diagnostics.yolo.get(slot)
+            if guide and guide["used"]:
+                points = preprocess.apply_homogeneous(to_model, np.asarray(guide["points"]))
+                selected = preprocess.guided_head_mask(head_mask, points)
+                if selected is not None:
+                    selected |= face_mask
+                    guide["mask_changed"] = not np.array_equal(selected, head_mask)
+                    head_mask = selected
             head_fraction = round(float(head_mask.mean()), 4)
             model_rgb = model_rgb.copy()
             model_rgb[~head_mask] = preprocess.PAD_RGB

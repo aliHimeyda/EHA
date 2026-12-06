@@ -220,7 +220,7 @@ export class UploadPage extends Component {
           'div',
           { class: 'flex items-baseline justify-between gap-6 border-t border-white/[0.07] pt-6' },
           h('h2', { id: 'optional-title', class: 'font-title text-[17px] leading-6 font-medium text-studio-text' }, 'İsteğe bağlı açılar'),
-          h('p', { class: 'font-body text-body-sm text-studio-faint' }, 'Profiller ve alt açı, burun profilini ve tabanını netleştirir. Kamerayla da çekilir.'),
+          h('p', { class: 'font-body text-body-sm text-studio-faint' }, 'Profiller burun profilini, basal fotoğraf burun deliklerini ve tabanını netleştirir. Kamerayla da çekilir.'),
         ),
         h(
           'div',

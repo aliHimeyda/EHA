@@ -498,7 +498,7 @@ def _match_cavities(cavities, start, step, symmetry):
 def rebuild_nostrils(vertices, faces, colors, front, front_face, rgb, below_face, frame, *, depth_io=0.10, levels=2,
                      guard_views=(), symmetry=0.5, nose_warp=True, guard_angle=0.30, darken=0.35,
                      edge_softness=0.12, down_limit=0.10, front_limit=0.40, depth_ramp=0.7, dark_carve=False,
-                     _debug=None):
+                     guard_fallback=False, skin_blend=1.0, _debug=None):
     """v17: v16 yüzeyinin yalnız burun altını alttan fotoğrafa göre yeniden kur.
 
     Burun altı ağı sıklaştırılır. İki delik fotoğraftaki tam biçimleriyle (aradaki columella dahil) aşağı bakan
@@ -510,6 +510,10 @@ def rebuild_nostrils(vertices, faces, colors, front, front_face, rgb, below_face
     Döner: köşeler, üçgenler, renkler, rapor.
     """
     dtype, color_type = vertices.dtype, colors.dtype
+    original = (vertices, faces, colors)
+    options = dict(depth_io=depth_io, levels=levels, symmetry=symmetry, nose_warp=nose_warp, guard_angle=guard_angle,
+                   darken=darken, edge_softness=edge_softness, down_limit=down_limit, front_limit=front_limit,
+                   depth_ramp=depth_ramp, dark_carve=dark_carve, skin_blend=skin_blend)
     if front_face is None or below_face is None:
         return vertices, faces, colors, {"applied": False, "reason": "Alttan fotoğrafta yüz işaretleri bulunamadı"}
     cavities, patch = _cavities(rgb, below_face.mesh_px[:, :2], wide=True)
@@ -595,6 +599,14 @@ def rebuild_nostrils(vertices, faces, colors, front, front_face, rgb, below_face
     if _debug is not None:
         _debug.update(ids=ids, visible=visible, surface=surface, window=window, seen=seen, footprint=footprint,
                       raw=np.maximum.reduce([_sample(al, patch_xy[ids], constant=0).ravel() for _, _, al, _ in cavities]))
+    lopsided = len(counts) == 2 and min(counts.values()) < 0.35 * max(counts.values())
+    if (min(counts.values(), default=0) < 20 or lopsided) and guard_fallback and guard_views:
+        # Ön kamera delikleri de görüyorsa (burun ucu kalkık / alttan çekilmiş ön foto) koruma deliği tümden siler.
+        # guard_fallback bir görünüm listesiyse (ör. iki 90° profil) yedek o korumayla çalışır: yan hat bozulmaz.
+        fallback = tuple(guard_fallback) if isinstance(guard_fallback, (tuple, list)) else ()
+        vertices, faces, colors, retry = rebuild_nostrils(*original, front, front_face, rgb, below_face, frame,
+                                                          guard_views=fallback, **options)
+        return vertices, faces, colors, {**retry, "guard_dropped": True, "guarded_counts": counts}
     if min(counts.values(), default=0) < 20:
         return vertices.astype(dtype), faces, np.rint(colors).astype(color_type), {
             **report, "applied": False, "reason": "Delikler burun altına oturmadı", "vertices_by_nostril": counts}
@@ -633,7 +645,7 @@ def rebuild_nostrils(vertices, faces, colors, front, front_face, rgb, below_face
     moved[ids] += (depth_io * depth * io)[:, None] * ray
     gain = np.clip(np.median(colors[ids[rim]], axis=0) / np.maximum(np.median(samples[rim], axis=0), 1), 0.68, 1.52)
     replacement = np.clip(samples * gain, 0, 255) * (1.0 - darken * depth)[:, None]
-    paint = np.maximum(skin_weight, footprint)
+    paint = np.maximum(skin_blend * skin_weight, footprint)
     result = colors.copy()
     result[ids] = colors[ids] * (1.0 - paint[:, None]) + replacement * paint[:, None]
     return moved.astype(dtype), faces, np.clip(np.rint(result), 0, 255).astype(color_type), {
@@ -653,7 +665,8 @@ def _ring_smooth(values, faces, count, rings):
     return values
 
 
-def flatten_nose_base(vertices, faces, frame, *, iterations=200, lip_iterations=80, lip_band=(-0.02, 0.20)):
+def flatten_nose_base(vertices, faces, frame, *, iterations=200, lip_iterations=80, lip_band=(-0.02, 0.20),
+                      lip_mouth_frac=None):
     """v17.3: burun altını katlanmasız, düz bir zar olarak ger ve üst dudaktaki keskin basamağı yumuşat.
 
     Burun altı: uç seviyesinin biraz üstünden burun-dudak birleşimine kadar, aşağı bakan yüzey. Sınırı (kanat kenarı,
@@ -670,7 +683,11 @@ def flatten_nose_base(vertices, faces, frame, *, iterations=200, lip_iterations=
     normals = _ring_smooth(_vertex_normals(q, faces), faces, len(q), 6)
     normals /= np.maximum(np.linalg.norm(normals, axis=1), 1e-9)[:, None]
     facing_down = normals @ frame.rot[1]
-    base = (_smoothstep((dy + 0.06) / 0.05) * (1.0 - _smoothstep((dy - 0.22) / 0.05))
+    base_end = 0.22
+    if lip_mouth_frac is not None and np.isfinite(mouth - tip[1]) and mouth > tip[1]:
+        # v20.1: zar üst dudağa inmez (uç–ağız mesafesinin %35inde biter; burun-dudak birleşimi ~%20).
+        base_end = min(base_end, 0.35 * (mouth - tip[1]))
+    base = (_smoothstep((dy + 0.06) / 0.05) * (1.0 - _smoothstep((dy - base_end) / 0.03))
             * (1.0 - _smoothstep((lateral - 0.24) / 0.06)) * _smoothstep((dz + 0.46) / 0.06)
             * _smoothstep((facing_down - 0.05) / 0.30))
     edges = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]])
@@ -689,12 +706,16 @@ def flatten_nose_base(vertices, faces, frame, *, iterations=200, lip_iterations=
     for _ in range(iterations):
         points += (0.5 * base)[:, None] * laplace(points)
     # Burun tabanı ile üst dudağın birleştiği kıvrım: keskin kenarı yuvarlat (düz Laplace kenarı yumuşatır).
-    lip_zone = (_smoothstep((dy - lip_band[0]) / 0.05) * (1.0 - _smoothstep((dy - lip_band[1]) / 0.05))
+    # Bant ağız çizgisine inmez: uç–ağız mesafesi herkeste ~0,20 io; üst dudak hacmi korunur.
+    lip_end = lip_band[1]
+    if lip_mouth_frac is not None and np.isfinite(mouth - tip[1]) and mouth > tip[1]:
+        lip_end = min(lip_end, lip_mouth_frac * (mouth - tip[1]))
+    lip_zone = (_smoothstep((dy - lip_band[0]) / 0.03) * (1.0 - _smoothstep((dy - lip_end) / 0.03))
                 * (1.0 - _smoothstep((lateral - 0.30) / 0.08)) * _smoothstep((dz + 0.60) / 0.08)
                 * (1.0 - _smoothstep((dz + 0.14) / 0.05)))
     for _ in range(lip_iterations):
         points += (0.5 * lip_zone)[:, None] * laplace(points)
     moved = np.linalg.norm(points - vertices, axis=1) / io
     return points.astype(vertices.dtype), {"applied": True, "base_vertices": int((base > 0.1).sum()),
-                                           "lip_vertices": int((lip_zone > 0.1).sum()),
+                                           "lip_vertices": int((lip_zone > 0.1).sum()), "lip_end_io": round(float(lip_end), 3), "base_end_io": round(float(base_end), 3),
                                            "max_move_io": round(float(moved.max()), 4)}

@@ -8,7 +8,7 @@ from backend.contracts import VggtBundle
 from .fusion import FusedHead, FusionConfig, fuse_head
 
 SURFACE_VERSION = 'v20'
-SURFACE_REVISION = 'v20-photo-guarded-5'
+SURFACE_REVISION = 'v20.2-yolo-1'
 logger = logging.getLogger(__name__)
 
 
@@ -52,7 +52,9 @@ def _build_v20_surface(bundle, images, segment_categories, analyze_face, *, base
     stage_seconds['completion'] = time.perf_counter()-started
     started = time.perf_counter()
     _, vertices, relief = refine_nose(fused, bundle, segment_categories,
-        profile_fit=True, flatten=False, tip_round=True)
+        profile_fit=True, flatten=False, tip_round=True,
+        # v20.1: the base membrane and lip band stop above the upper lip. v20.2: the underside edge follows the photo colour.
+        lip_safe=True, precise_underside=True)
     stage_seconds['nose_profiles'] = time.perf_counter()-started
     started = time.perf_counter()
     faces, colors = fused.mesh_faces, fused.mesh_colors
@@ -68,7 +70,8 @@ def _build_v20_surface(bundle, images, segment_categories, analyze_face, *, base
         if base_rgb is not None:
             context = (front, analyze_face(front.original_rgb), base_rgb, analyze_face(base_rgb), frame)
             vertices, faces, colors, stats['nostrils'] = guarded_nostrils(vertices, faces, colors, *context,
-                guard_views=tuple(v for v in bundle.views if v.slot in ('front', 'right_45', 'left_45')))
+                guard_views=tuple(v for v in bundle.views if v.slot in ('front', 'right_45', 'left_45')),
+                guard_fallback=tuple(v for v in bundle.views if v.slot in ('right_90', 'left_90')))
     stats['nostril_rebuild'] = stats['nostrils']
     stage_seconds['nose_underside'] = time.perf_counter()-started
     stats['stage_seconds'] = stage_seconds

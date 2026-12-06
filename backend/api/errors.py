@@ -35,7 +35,7 @@ SLOT_LABELS: dict[SourceSlot, str] = {
     "left_45": "Sol çapraz fotoğraf",
     "right_90": "Sağ profil fotoğrafı",
     "left_90": "Sol profil fotoğrafı",
-    "base": "Alt açı fotoğrafı",
+    "base": "Basal (burun tabanı) fotoğrafı",
     "video": "Video",
 }
 

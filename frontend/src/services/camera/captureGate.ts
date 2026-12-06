@@ -68,7 +68,7 @@ export const STAGE_INSTRUCTION: Record<CaptureStage, string> = {
   left_45: 'Başınızı kendi solunuza çevirin',
   right_90: 'Başınızı tamamen sağınıza çevirin',
   left_90: 'Başınızı tamamen solunuza çevirin',
-  base: 'Çenenizi kaldırıp başınızı geriye yatırın',
+  base: 'Başınızı iyice geriye yatırın: burun ucu kaş hizasına gelsin',
 };
 
 const isProfile = (stage: CaptureStage): stage is 'right_90' | 'left_90' => stage === 'right_90' || stage === 'left_90';

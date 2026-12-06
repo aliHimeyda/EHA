@@ -11,7 +11,7 @@ from backend.head_builder.landmarks import AnatomicalLandmarks
 from backend.head_builder.robust_alignment import robust_similarity
 
 
-ROOT = Path(r"D:\YZ_Hackathon")
+ROOT = Path(__import__("os").environ.get("EHA_ROOT") or Path(__file__).resolve().parents[2])
 
 config = HeadBuilderConfig(
     model_path=ROOT / (
