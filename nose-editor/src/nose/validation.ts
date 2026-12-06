@@ -1,6 +1,6 @@
-import { RIG_ANCHORS, TOOL_IDS, TOOL_REFERENCE_ANCHORS, TOOL_SPECS } from "./toolSpecs";
+import { EXTRA_TOOL_SPECS, RIG_ANCHORS, TOOL_IDS, TOOL_REFERENCE_ANCHORS, TOOL_SPECS } from "./toolSpecs";
 import { NoseEditorError } from "./types";
-import type { HeadGeometryInput, NoseParameters, NoseRig } from "./types";
+import type { EditParameters, HeadGeometryInput, NoseRig } from "./types";
 
 const fail = (code: ConstructorParameters<typeof NoseEditorError>[0], msg: string): never => {
   throw new NoseEditorError(code, msg);
@@ -78,16 +78,17 @@ export function validateInput(input: HeadGeometryInput, rig: NoseRig): number {
   return N;
 }
 
-const SPEC_BY_ID = new Map(TOOL_SPECS.map((s) => [s.id, s]));
+const SPEC_BY_ID = new Map<string, unknown>([...TOOL_SPECS, ...EXTRA_TOOL_SPECS].map((s) => [s.id, s]));
 
 /**
- * Parametre kontrolu (sozlesme §6): alti anahtarin tamami, fazladan anahtar yok, sonlu sayilar.
- * Sonlu ama aralik disi degerler sinirlanir. TOOL_SPECS sirasinda Float64Array doner.
+ * Parametre kontrolu (sozlesme §6): alti anahtarin tamami, bilinmeyen anahtar yok, sonlu sayilar.
+ * Ek araclar (EXTRA_TOOL_SPECS) istege baglidir: yoksa 0. Varsa sonlu olmali.
+ * Sonlu ama aralik disi degerler sinirlanir. TOOL_SPECS ardindan EXTRA_TOOL_SPECS sirasinda Float64Array doner.
  */
-export function readParameters(parameters: Readonly<NoseParameters>, out: Float64Array): Float64Array {
+export function readParameters(parameters: EditParameters, out: Float64Array): Float64Array {
   if (parameters === null || typeof parameters !== "object") fail("MISSING_PARAMETER", "Parametre nesnesi yok.");
   for (const key of Object.keys(parameters)) {
-    if (!SPEC_BY_ID.has(key as never)) fail("UNKNOWN_PARAMETER", `Bilinmeyen parametre "${key}".`);
+    if (!SPEC_BY_ID.has(key)) fail("UNKNOWN_PARAMETER", `Bilinmeyen parametre "${key}".`);
   }
   for (let k = 0; k < TOOL_SPECS.length; k++) {
     const spec = TOOL_SPECS[k]!;
@@ -95,6 +96,14 @@ export function readParameters(parameters: Readonly<NoseParameters>, out: Float6
     const v = parameters[spec.id];
     if (typeof v !== "number" || !Number.isFinite(v)) fail("NON_FINITE_INPUT", `Parametre "${spec.id}" sonlu bir sayi degil.`);
     out[k] = Math.min(spec.max, Math.max(spec.min, v));
+  }
+  for (let j = 0; j < EXTRA_TOOL_SPECS.length; j++) {
+    const spec = EXTRA_TOOL_SPECS[j]!;
+    const k = TOOL_SPECS.length + j;
+    if (!Object.prototype.hasOwnProperty.call(parameters, spec.id) || parameters[spec.id] === undefined) { out[k] = 0; continue; }
+    const v = parameters[spec.id];
+    if (typeof v !== "number" || !Number.isFinite(v)) fail("NON_FINITE_INPUT", `Parametre "${spec.id}" sonlu bir sayi degil.`);
+    out[k] = Math.min(spec.max, Math.max(spec.min, v as number));
   }
   return out;
 }

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   TOOL_SPECS, ZERO_PARAMETERS, createNoseEditor, applyNoseParameters, NoseEditorError,
-  isNearKnownLimit, knownLimitScore, KNOWN_LIMIT_SCORE,
+  isNearKnownLimit, knownLimitScore, KNOWN_LIMIT_SCORE, EXTRA_TOOL_SPECS, EXTRA_ZERO_PARAMETERS, measureToolChange,
 } from "../src/nose/index";
 import type { NoseParameters, NoseRig } from "../src/nose/index";
 import { loadFixtures, makeInput } from "./fixtures";
@@ -24,14 +24,14 @@ const codeOf = (fn: () => unknown): string | undefined => {
 const cloneRig = (): NoseRig => JSON.parse(JSON.stringify(fx.rig)) as NoseRig;
 
 describe("TOOL_SPECS ve ZERO_PARAMETERS", () => {
-  it("sozlesme tablosu, sabit sira", () => {
+  it("sozlesme tablosu, sabit sira (aralik genisletmeleri olcumle dogrulandi)", () => {
     expect(TOOL_SPECS.map((s) => [s.id, s.unit, s.min, s.max, s.defaultView])).toEqual([
       ["dorsal_hump", "mm", -4, 2, "right_90"],
-      ["tip_projection", "mm", -4, 4, "right_90"],
+      ["tip_projection", "mm", -4, 5, "right_90"],
       ["tip_rotation", "deg", -15, 15, "right_90"],
-      ["tip_width", "mm", -3, 1, "front"],
-      ["alar_base_width", "mm", -4, 2, "base"],
-      ["bridge_width", "mm", -2, 2, "front"],
+      ["tip_width", "mm", -4, 2, "front"],
+      ["alar_base_width", "mm", -5, 3, "base"],
+      ["bridge_width", "mm", -2, 3, "front"],
     ]);
     expect(Object.values(ZERO_PARAMETERS)).toEqual([0, 0, 0, 0, 0, 0]);
     expect(Object.isFrozen(TOOL_SPECS) && Object.isFrozen(ZERO_PARAMETERS)).toBe(true);
@@ -165,7 +165,7 @@ describe("apply", () => {
 
   it("aralik disi deger sinirlanir", () => {
     const a = ed.apply(P({ tip_projection: 99 })).slice();
-    const b = ed.apply(P({ tip_projection: 4 }));
+    const b = ed.apply(P({ tip_projection: 5 }));
     expect(sameBits(a, b)).toBe(true);
     const c = ed.apply(P({ dorsal_hump: -50 })).slice();
     expect(sameBits(c, ed.apply(P({ dorsal_hump: -4 })))).toBe(true);
@@ -195,5 +195,54 @@ describe("apply", () => {
       for (let k = 0; k < 3; k++) maxDiff = Math.max(maxDiff, Math.abs(n[3 * i + k]! - n[3 * j + k]!));
     }
     expect(maxDiff).toBe(0);
+  });
+});
+
+describe("ek arac: nose_length (istege bagli)", () => {
+  const ed = createNoseEditor(makeInput(fx, HEAD), fx.rig);
+  const base = fx.heads[HEAD]!;
+  const spec = EXTRA_TOOL_SPECS.find((s) => s.id === "nose_length")!;
+
+  it("liste ve sifir degerleri", () => {
+    expect(EXTRA_TOOL_SPECS.map((s) => [s.id, s.unit, s.defaultView])).toEqual([["nose_length", "mm", "right_90"]]);
+    expect(EXTRA_ZERO_PARAMETERS).toEqual({ nose_length: 0 });
+    expect(TOOL_SPECS.length).toBe(6); // sozlesme listesi degismedi
+  });
+
+  it("gonderilmezse 0 sayilir; 0 ve undefined baslangicla bit duzeyinde ayni", () => {
+    expect(sameBits(ed.apply(ZERO_PARAMETERS), base)).toBe(true);
+    expect(sameBits(ed.apply({ ...ZERO_PARAMETERS, nose_length: 0 }), base)).toBe(true);
+    expect(sameBits(ed.apply({ ...ZERO_PARAMETERS, nose_length: undefined } as never), base)).toBe(true);
+    const a = ed.apply(P({ tip_projection: 2 })).slice();
+    expect(sameBits(ed.apply({ ...P({ tip_projection: 2 }), nose_length: 0 }), a)).toBe(true);
+  });
+
+  it("sonlu olmayan reddedilir, aralik disi sinirlanir, bilinmeyen anahtar hala reddedilir", () => {
+    expect(codeOf(() => ed.apply({ ...ZERO_PARAMETERS, nose_length: Number.NaN }))).toBe("NON_FINITE_INPUT");
+    const a = ed.apply({ ...ZERO_PARAMETERS, nose_length: 99 }).slice();
+    expect(sameBits(a, ed.apply({ ...ZERO_PARAMETERS, nose_length: spec.max }))).toBe(true);
+    expect(codeOf(() => ed.apply({ ...ZERO_PARAMETERS, noseLength: 1 } as never))).toBe("UNKNOWN_PARAMETER");
+  });
+
+  it("aralik yalniz uzatma: 0..+3", () => {
+    expect([spec.min, spec.max]).toEqual([0, 3]);
+    const a = ed.apply({ ...ZERO_PARAMETERS, nose_length: -3 }).slice();
+    expect(sameBits(a, base)).toBe(true); // negatif deger 0'a sinirlanir
+  });
+
+  it.each([0.75, 1.5, 2.25, 3])("nasion-uc mesafesi tam %s mm degisir, nasion sabit", (v) => {
+    const after = ed.apply({ ...ZERO_PARAMETERS, nose_length: v }).slice();
+    const m = measureToolChange(ed, base, after, "nose_length");
+    expect(Math.abs(m.measured - v)).toBeLessThan(1e-3);
+    expect(m.extra.perpendicular_mm!).toBeLessThan(1e-3);
+    expect(m.extra.nasion_move_mm!).toBe(0);
+  });
+
+  it("anahtar sirasindan ve gecmisten bagimsiz", () => {
+    const target = { ...P({ tip_projection: -1.5, tip_rotation: 6, alar_base_width: -2 }), nose_length: 2.5 };
+    const fresh = createNoseEditor(makeInput(fx, HEAD), fx.rig).apply(target).slice();
+    ed.apply({ ...ZERO_PARAMETERS, nose_length: 3 });
+    const reversed = Object.fromEntries(Object.entries(target).reverse()) as typeof target;
+    expect(sameBits(ed.apply(reversed), fresh)).toBe(true);
   });
 });

@@ -6,13 +6,14 @@
 //  * Her apply baslangic geometrisinden hesaplanir; sifir olan arac atlanir -> tum sifirda
 //    cikti baslangica bit duzeyinde esit.
 //  * Sira (sozlesme §5): dort yerel sekil (baslangic yuzeyinde, toplanir) -> tip_rotation -> tip_projection.
+//    Ek arac nose_length (istege bagli) tip_projection ile ayni adimda, ayni bolgede oteleme olarak eklenir.
 
-import { RIG_ANCHORS, TOOL_IDS, WIDTH_ANCHOR_PAIRS, WIDTH_TOOLS } from "./toolSpecs";
+import { EXTRA_TOOL_IDS, RIG_ANCHORS, TOOL_IDS, WIDTH_ANCHOR_PAIRS, WIDTH_TOOLS } from "./toolSpecs";
 import type { WidthToolId } from "./toolSpecs";
 import { readParameters, validateInput, validateRig } from "./validation";
 import { NoseEditorError } from "./types";
 import type {
-  HeadGeometryInput, NoseEditor, NoseEditorDiagnostics, NoseFrame, NoseParameters,
+  EditParameters, ExtraToolId, HeadGeometryInput, NoseEditor, NoseEditorDiagnostics, NoseFrame,
   NoseRig, NoseToolId, RigAnchor, Vec3,
 } from "./types";
 
@@ -24,7 +25,7 @@ export function saturate(t: number): number {
   return (t * (15 - t2 * (10 - 3 * t2))) / 8;
 }
 
-const IDX = Object.fromEntries(TOOL_IDS.map((id, i) => [id, i])) as Record<NoseToolId, number>;
+const IDX = Object.fromEntries([...TOOL_IDS, ...EXTRA_TOOL_IDS].map((id, i) => [id, i])) as Record<NoseToolId | ExtraToolId, number>;
 
 interface Region { ids: Int32Array; w: Float64Array }
 
@@ -99,11 +100,13 @@ export function createNoseEditor(input: HeadGeometryInput, rig: NoseRig): NoseEd
   const ul = Math.hypot(uy, uz);
   uy /= ul; uz /= ul;
   const humpDir: Vec3 = [0, uz, -uy];
+  const lengthDir: Vec3 = [0, uy, uz];
   const pivot: Vec3 = sn;
   const frame: NoseFrame = Object.freeze({
     rotationPivot: pivot,
     humpDirection: humpDir,
     widthCenters: Object.freeze(widthCenters),
+    lengthDirection: lengthDir,
   });
 
   // --- bolgeler (GLB'de bulunan koseler) ve etkilenen kume ---
@@ -139,9 +142,9 @@ export function createNoseEditor(input: HeadGeometryInput, rig: NoseRig): NoseEd
   // --- calisma tamponlari ---
   const out = new Float32Array(3 * N);
   const D = new Float64Array(3 * V);
-  const vals = new Float64Array(TOOL_IDS.length);
+  const vals = new Float64Array(TOOL_IDS.length + EXTRA_TOOL_IDS.length);
 
-  function apply(parameters: Readonly<NoseParameters>): Float32Array {
+  function apply(parameters: EditParameters): Float32Array {
     readParameters(parameters, vals);
     out.set(base);
     let any = false;
@@ -191,6 +194,16 @@ export function createNoseEditor(input: HeadGeometryInput, rig: NoseRig): NoseEd
     if (proj !== 0) {
       const a = proj / 1000, { ids, w } = regions.tip_projection;
       for (let k = 0; k < ids.length; k++) D[3 * ids[k]! + 2]! += a * w[k]!;
+    }
+    // (3b) nose_length (ek arac): uc bolgesi nasion->nose_tip yonunde, D += (v/1000) * w * u
+    const len = vals[IDX.nose_length]!;
+    if (len !== 0) {
+      const a = len / 1000, { ids, w } = regions.tip_projection;
+      for (let k = 0; k < ids.length; k++) {
+        const t = ids[k]!, s = a * w[k]!;
+        D[3 * t + 1]! += s * lengthDir[1];
+        D[3 * t + 2]! += s * lengthDir[2];
+      }
     }
     // dagitim: ayni sablon kimligi -> ayni yer degistirme
     for (let j = 0; j < affectedT.length; j++) {
@@ -246,6 +259,6 @@ export function createNoseEditor(input: HeadGeometryInput, rig: NoseRig): NoseEd
 }
 
 /** Sozlesme §6 genel girisi: editor.apply(parameters). */
-export function applyNoseParameters(editor: NoseEditor, parameters: Readonly<NoseParameters>): Float32Array {
+export function applyNoseParameters(editor: NoseEditor, parameters: EditParameters): Float32Array {
   return editor.apply(parameters);
 }

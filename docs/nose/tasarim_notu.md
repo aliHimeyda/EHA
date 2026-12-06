@@ -13,14 +13,16 @@ Rig sürümü: `build_rig.py 0.2` · Şablon SHA-256 `e75a0990…7623` · Modül
 | 2 | Yeni kemer alanı (çarpım biçimi, 93 köşe) kabul | Rig 0.2 Ali ve Hüsna'ya bu sürümle verilir |
 | 3 | Repoya küçük fixture girer, tam matris yerelde kalır | `nose-editor/test/fixtures/flame2023_open_template` (~230 KB, CC BY 4.0, `ATTRIBUTION.md`); FLAME'siz makinede testler bununla çalışır |
 | 4 | Testte iki bilinçli istisna | (a) bilinen sınırın içi, (b) başlangıçta < 1° dejenere üçgen. Dışındaki her şey zorunlu eşiklere bağlı |
+| 5 | Aralıklar ölçümle genişletildi, kemer hariç | `tip_projection` −4/**+5**, `tip_width` **−4/+2**, `alar_base_width` **−5/+3**, `bridge_width` **−2/+3**. `bridge_width` −3 denendi: testleri geçti ama orta çizgide yatay yerel ölçek 0,25'e iniyor (tasarım hedefi ≥ 0,4), alt sınır −2 kaldı. `dorsal_hump` +3 ve +4 denendi: uç sınırına bitişik hücrelerde (skor 10) ters üçgen üretti, −4/+2 kaldı. `tip_rotation` ±15 (bilinen sınır büyümesin diye) |
+| 6 | Ek araç (F14): `nose_length` 0…+3 mm, isteğe bağlı | Sözleşmedeki altı araç, `TOOL_SPECS` ve rig değişmedi. `EXTRA_TOOL_SPECS` ayrı liste; parametre gönderilmezse 0. Rig'e yeni bölge gerekmez (uç bölgesi). Kısaltma ve +5 neden yok: §4 |
 
 ## 1. Ortak çerçeve
 
 - Baş uzayı: sağ elli, +X kişinin solu, +Y yukarı, +Z ileri, metre, simetri düzlemi x = 0 (sözleşme §4).
-- Girdi: `mm → value/1000 m`, `deg → value·π/180 rad`. Altı değerin tamamı zorunlu; fazladan anahtar, eksik anahtar ya da sonlu olmayan değer hata, aralık dışı sonlu değer sınırlanır.
+- Girdi: `mm → value/1000 m`, `deg → value·π/180 rad`. Altı sözleşme değerinin tamamı zorunlu; ek araç (`nose_length`) isteğe bağlı, yoksa 0. Bilinmeyen anahtar, eksik zorunlu anahtar ya da sonlu olmayan değer hata, aralık dışı sonlu değer sınırlanır.
 - Hesap **şablon köşesi başına** (Float64), sonuç o kimliğin tüm render kopyalarına aynen eklenir → UV dikişi kopyaları birlikte hareket eder.
 - Her `apply` başlangıç geometrisinden hesaplanır. Değeri 0 olan araç atlanır → hepsi sıfırken çıktı başlangıca **bit düzeyinde** eşit.
-- Sıra (sözleşme §5): (1) `dorsal_hump, tip_width, alar_base_width, bridge_width` başlangıç yüzeyinde toplanır; (2) `tip_rotation`; (3) `tip_projection`.
+- Sıra (sözleşme §5): (1) `dorsal_hump, tip_width, alar_base_width, bridge_width` başlangıç yüzeyinde toplanır; (2) `tip_rotation`; (3) `tip_projection` ve ek araç `nose_length` (ikisi de öteleme, toplanır).
 - `scale_source = template_estimate` iken mm, modelin kendi ölçeğindeki mm'dir.
 
 ## 2. Ağırlık alanları
@@ -58,6 +60,11 @@ Rig sürümü: `build_rig.py 0.2` · Şablon SHA-256 `e75a0990…7623` · Modül
 | tip_width | `Dx = (Δ/2)·S((x − x_c)/h)·w` | X farkı; her taraf Δ/2 | tip_left–tip_right doğru parçası, r0 = 3, r1 = 18 | 294 |
 | alar_base_width | aynı | aynı | iki anchor, r0 = 6, r1 = 22; yanakta \|x\| > h+1'den 8 mm'de 0; dudakta y < y_sn − 10'da 0 | 300 |
 | bridge_width | aynı | aynı | dorsal_peak'ten 8 mm yukarı / 4 mm aşağı doğru parçası, r0 = 5, r1 = 17; \|x\| > h+2'den 7 mm'de 0 | 81 |
+| nose_length (ek) | `D += (v/1000)·w·u`, `u = (prn − n)` YZ birim | \|n − prn\| YZ'de (measureProfile ile aynı tanım); nasion bölge dışında, 0 hareket | tip_projection ile aynı alan | 238 |
+
+**Aralıklar (kaydırıcı):** kemer −4/+2 mm · uç çıkıklığı −4/+5 mm · uç kalkıklığı ±15° · uç genişliği −4/+2 mm · kanat tabanı −5/+3 mm · sırt genişliği −2/+3 mm · burun uzunluğu (ek) 0/+3 mm. Orta çizgide yatay yerel ölçek `1 + (Δ/2h)·1,875·w_orta`: sırt −2 → 0,50, +3 → 1,75; uç −4 → 0,61; kanat tabanında orta çizgi hareket etmez. Sözleşmedeki öneri aralıkları: −4/+2, ±4, ±15, −3/+1, −4/+2, ±2.
+
+**Burun uzunluğu aralığı neden 0…+3:** kısaltma (negatif) uç geri itme ve kalkıklıkla birlikte −1 mm'de bile bilinen sınırın dışında 1–3 ters üçgen üretti. Uzatma ters üçgen üretmedi; ama uç çıkıklığı +5 ve kalkıklık −15° ile birlikte en büyük kenar gerilmesi +3'te 2,49, +4'te 2,59, +5'te 2,69 (eşik 2,5).
 
 `S(t) = (15t − 10t³ + 3t⁵)/8` (|t| < 1), `sign(t)` (|t| ≥ 1): C² doygunluk; hiçbir köşe anchor'dan fazla hareket etmez. `x_c`, `h`, `n̂`, pivot her kişide `createNoseEditor` içinde bir kez hesaplanır.
 
@@ -69,30 +76,36 @@ Uç çıkıklığı ve dönüşü **aynı** ağırlık alanını kullanır: ikis
 
 ## 5. Doğrulama (TypeScript, `nose-editor/test`)
 
-Kafalar: FLAME şablonu, simetrize şablon, x'te 1,5 mm kaydırılmış şablon, 30 rastgele FLAME kimliği (ilk 100 şekil bileşeni ~N(0,1), ±2,5). Render mesh'i: göz küreleri çıkarılmış, 234 UV-dikişi kopyası (73'ü burunda), karıştırılmış köşe sırası. Kafa başına 128 durum: her araç {min, min/2, max/2, max} (24), 6B aralığın 64 köşesi, 40 rastgele nokta; ayrıca bilinen sınır haritası (25 nokta × 16 kombinasyon). Birim testleri: 22 (sözleşme davranışı, hata kodları, `isNearKnownLimit`).
+Kafalar: FLAME şablonu, simetrize şablon, x'te 1,5 mm kaydırılmış şablon, 30 rastgele FLAME kimliği (ilk 100 şekil bileşeni ~N(0,1), ±2,5). Render mesh'i: göz küreleri çıkarılmış, 234 UV-dikişi kopyası (73'ü burunda), karıştırılmış köşe sırası. Kafa başına 196 durum: her araç tek başına (6 sözleşme + `nose_length`; aralığı 0'dan başlayan araçta {max/4, max/2, 3max/4, max}, diğerlerinde {min, min/2, max/2, max}) 28, 6B aralığın 64 köşesi `nose_length` = 0 ve +3 ile (128), 40 rastgele nokta (7 araç); ayrıca bilinen sınır haritası (25 nokta × 16 kombinasyon). Birim testleri: 31 (sözleşme davranışı, hata kodları, `isNearKnownLimit`, ek araç).
 
-Çalıştırma modları: FLAME dosyası olan makinede tam matris (33 kafa, 59 test); olmayan makinede repodaki küçük fixture ile (2 kafa, 28 test). İkisi de geçiyor.
+Çalıştırma modları: FLAME dosyası olan makinede tam matris (33 kafa, 68 test); olmayan makinede repodaki küçük fixture ile (2 kafa, 37 test). İkisi de geçiyor.
 
 | Metrik | Sonuç (33 kafa) |
 |---|---|
 | Birim doğruluğu (tek araç) | en büyük hata 8,7·10⁻⁶ mm / derece |
 | Her tarafın ayrı hareketi (genişlik) | Δ/2 ± < 10⁻⁵ mm |
-| Birleşik kullanımda kemer ve genişlikler | en büyük hata 3,4·10⁻⁶ mm |
+| Burun uzunluğu (ek) | en büyük hata 2,5·10⁻⁶ mm; ucun doğruya dik hareketi ve nasion hareketi 0 |
+| Birleşik kullanımda kemer ve genişlikler | en büyük hata 3,3·10⁻⁶ mm |
 | Bölge dışı hareket | tam 0 (bit düzeyinde) |
 | UV dikişi yer değiştirme farkı | tam 0 |
 | Normaller dikişte | tam aynı |
 | Sol/sağ simetri (simetrize şablon, bölgedeki **tüm** köşeler, atlanan 0) | tam 0 |
 | Tüm sıfır / geçmiş / anahtar sırası | bit düzeyinde aynı |
-| Yeni kendi içine geçme (uç değerler + 64 köşe) | 0 |
-| Ters üçgen, bilinen sınır dışı (tek araç, 64 köşe, rastgele) | 0 |
+| Yeni kendi içine geçme (uç değerler + 128 köşe) | 0 |
+| Ters üçgen, bilinen sınır dışı (tek araç, 128 köşe, rastgele) | 0 |
 | Ters üçgen, dejenere (< 1°) | 1 (`flame_random_12`, başlangıçta açısı 0,0° olan üçgen) |
-| Kenar oranı, bilinen sınır dışı **tüm** durumlar | 0,46 – 2,12 (hedef 0,4 – 2,5) |
-| Kenar oranı, bilinen sınır içi | en düşük 0,22 |
+| Kenar oranı, bilinen sınır dışı, 196 test durumu | 0,46 – 2,49 (hedef 0,4 – 2,5) |
+| Kenar oranı, kaydırıcı taraması (aşağıda), bilinen sınır dışı | 0,335 – 2,21; < 0,4 olan 8 hücre, hepsi sınıra bitişik (skor 9,5–10) ve diğer dört araç en uçta; ters üçgen ve kendi içine geçme yine 0 |
+| Kenar oranı, bilinen sınır içi | en düşük 0,21 |
 | `apply` | medyan 0,04 ms, p95 0,05 ms (hedef < 2 ms) |
 | `computeNormals` | medyan ~0,7 ms |
 | `createNoseEditor` | medyan ~1,1 ms (hedef < 50 ms) |
 
-**Bilinen sınır (ölçülmüş harita, `out/validation/known_limit_map.json`):** `−tip_projection(mm) + tip_rotation(°)/2 > 10` olduğunda (örnek: −4 mm ile ≥ 13°, −3,5 ile ≥ 14°, −3 ile 15°), 33 kafanın 5'inde uç üstü yan duvarında 1–4 üçgenin normali 90°'yi aşıyor ve kenar sıkışması 0,22'ye iniyor; kendi içine geçme yok. Sebep: uç ~9 mm geri-yukarı itilirken uç üstü sıkışıyor. Test bu sınırın dışında tek bir ters üçgene izin vermiyor.
+**Bilinen sınır (ölçülmüş harita, `out/validation/known_limit_map.json`):** `−tip_projection(mm) + tip_rotation(°)/2 > 10` olduğunda (örnek: −4 mm ile ≥ 13°, −3,5 ile ≥ 14°, −3 ile 15°), 33 kafanın 5'inde uç üstü yan duvarında 1–4 üçgenin normali 90°'yi aşıyor ve kenar sıkışması 0,21'e iniyor; kendi içine geçme yok. Sebep: uç ~9 mm geri-yukarı itilirken uç üstü sıkışıyor. Test bu sınırın dışında tek bir ters üçgene izin vermiyor.
+
+**Kaydırıcı değer taraması (6 Aralık):** Bilinen sınır haritası 25 noktada ölçülmüştü. Kaydırıcı adımlarında (0,5 mm, 1°) seçilebilen **tüm** uç çıkıklığı × kalkıklık çiftleri (589 hücre), diğer dört araç 16 uç kombinasyonda, 33 kafada tarandı (311 bin hesap); aynı tarama `nose_length` = +3 ile tekrarlandı. Bilinen sınırın dışında ters üçgen 0; skor ≥ 8 olan hücrelerde yeni kendi içine geçme 0; uyarı (`isNearKnownLimit`) ters üçgen görülen her hücrede açık. Sınırın içi yine aynı 6 hücre (−4 mm ile 13–15°, −3,5 ile 14–15°, −3 ile 15°).
+
+**Görünen yüzey (V20, ekip entegrasyonu):** Uygulama artık FLAME vekilini gizleyip VGGT kaynaklı ayrıntılı yüzeyi gösteriyor; o yüzeyin her köşesi bir vekil üçgenine bağlı ve yer değiştirmeyi barisentrik ağırlıkla alıyor (`frontend/src/model/detailBindings.ts`). Bu modülün mm ölçümleri vekil (FLAME) üzerindedir. Benzetimle (şablon yüzeyinde yoğun örnek): görünen yüzey istenen değeri hiçbir zaman aşmıyor; referans noktasının 0,5 mm yakınında kemer, uç çıkıklığı ve kalkıklık değerin ≥ %99,95'ini alıyor. Ayrıca ekip görünen yüzeyde kemer azaltmaya bir tavan (kök–uç çizgisinin altına inmez) ve yumuşatma ekledi; bu durumda görünen yüzeydeki kemer değişimi kaydırıcı değerinden az olabilir. Gerçek GLB üzerinde ölçülmedi.
 
 **Görsel kontrol:** `dorsal_hump −4` yeni (geniş, yan duvarları da indiren) alanla eskisinden yumuşak; çapraz-sıfır gereği uç sabit kaldığından, kemersiz şablonda uç lobülü öne çıkık görünür. Gerçek GLB'de kontrol edilecek.
 

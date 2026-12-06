@@ -1,14 +1,16 @@
 // Tam dogrulama matrisi (tasarim notu bolum 5). Rapor: <REPORT_DIR>/report.json ve report.md
 // Kafalar: tam fixture varsa (out/fixtures) sablon, simetrize sablon, x'te kaydirilmis sablon, 30 rastgele FLAME kimligi;
 // yoksa repodaki kucuk fixture (sablon + simetrize sablon).
-// Durumlar: her arac tek basina {min, min/2, max/2, max}; 64 kose (tum araclar uc degerlerde); 40 rastgele ic nokta.
+// Durumlar: her arac (6 sozlesme + ek arac nose_length) tek basina {min, min/2, max/2, max};
+// 64 kose (alti arac uc degerlerde, nose_length 0) + ayni 64 kose nose_length = max ile (min = 0; toplam 128 kose); 40 rastgele ic nokta (7 arac).
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   TOOL_SPECS, ZERO_PARAMETERS, createNoseEditor, measureProfile, measureToolChange, isNearKnownLimit, KNOWN_LIMIT_SCORE,
+  EXTRA_TOOL_SPECS,
 } from "../src/nose/index";
-import type { NoseEditor, NoseParameters, NoseToolId } from "../src/nose/index";
+import type { ExtraParameters, ExtraToolId, NoseEditor, NoseParameters, NoseToolId } from "../src/nose/index";
 import { FIXTURE_DIR, FIXTURE_KIND, RIG_PATH, loadFixtures, makeInput, REPORT_DIR } from "./fixtures";
 import { integrity, intersectingPairs, makeMeshContext } from "./meshMetrics";
 
@@ -34,22 +36,34 @@ function rng(seed: number) {
   };
 }
 
-interface Case { name: string; params: NoseParameters; single?: NoseToolId }
+type AllParameters = NoseParameters & ExtraParameters;
+type AnyToolId = NoseToolId | ExtraToolId;
+const ALL_SPECS = [...TOOL_SPECS, ...EXTRA_TOOL_SPECS] as const;
+const specOf = (id: AnyToolId) => ALL_SPECS.find((s) => s.id === id)!;
+const ZERO_ALL: AllParameters = { ...ZERO_PARAMETERS, nose_length: 0 };
+const LEN = specOf("nose_length");
+
+interface Case { name: string; params: AllParameters; single?: AnyToolId }
 const cases: Case[] = [];
-for (const s of TOOL_SPECS) {
-  for (const v of [s.min, s.min / 2, s.max / 2, s.max]) {
-    cases.push({ name: `${s.id}=${v}`, params: { ...ZERO_PARAMETERS, [s.id]: v }, single: s.id });
+const singleValues = (s: { min: number; max: number }) =>
+  s.min === 0 ? [s.max / 4, s.max / 2, (3 * s.max) / 4, s.max] : [s.min, s.min / 2, s.max / 2, s.max];
+for (const s of ALL_SPECS) {
+  for (const v of singleValues(s)) {
+    cases.push({ name: `${s.id}=${v}`, params: { ...ZERO_ALL, [s.id]: v }, single: s.id });
   }
 }
-for (let mask = 0; mask < 64; mask++) {
-  const p = { ...ZERO_PARAMETERS };
-  TOOL_SPECS.forEach((s, k) => { p[s.id] = mask & (1 << k) ? s.max : s.min; });
-  cases.push({ name: `corner_${mask.toString(2).padStart(6, "0")}`, params: p });
+for (const len of [...new Set([0, LEN.min, LEN.max])]) {
+  for (let mask = 0; mask < 64; mask++) {
+    const p = { ...ZERO_ALL, nose_length: len };
+    TOOL_SPECS.forEach((s, k) => { p[s.id] = mask & (1 << k) ? s.max : s.min; });
+    const tag = len === 0 ? "" : len < 0 ? "L-_" : "L+_";
+    cases.push({ name: `corner_${tag}${mask.toString(2).padStart(6, "0")}`, params: p });
+  }
 }
 const rnd = rng(42);
 for (let k = 0; k < 40; k++) {
-  const p = { ...ZERO_PARAMETERS };
-  for (const s of TOOL_SPECS) p[s.id] = s.min + (s.max - s.min) * rnd();
+  const p = { ...ZERO_ALL };
+  for (const s of ALL_SPECS) p[s.id] = s.min + (s.max - s.min) * rnd();
   cases.push({ name: `random_${k}`, params: p });
 }
 
@@ -193,14 +207,14 @@ async function runHead(h: number): Promise<HeadReport> {
     w.maxDisplacementGradient = Math.max(w.maxDisplacementGradient, g.maxDisplacementGradient);
 
     // M11: yeni kendi icine gecme (uc degerli durumlarda: tek arac uclari + 64 kose)
-    if (c.name.startsWith("corner_") || (c.single && (c.params[c.single] === TOOL_SPECS.find((s) => s.id === c.single)!.min || c.params[c.single] === TOOL_SPECS.find((s) => s.id === c.single)!.max))) {
+    if (c.name.startsWith("corner_") || (c.single && (c.params[c.single] === specOf(c.single).min || c.params[c.single] === specOf(c.single).max))) {
       const now = intersectingPairs(ctx, out);
       let added = 0;
       for (const p of now) if (!baseIntersections.has(p)) added++;
       if (added > 0) { rep.newSelfIntersections += added; rep.newSelfIntersectionCases.push(c.name); }
     }
 
-    if (headName === "template_symmetrized" && (c.single && Math.abs(c.params[c.single]) === Math.max(...[TOOL_SPECS.find((s) => s.id === c.single)!.min, TOOL_SPECS.find((s) => s.id === c.single)!.max].map(Math.abs)) || c.name === "corner_000000" || c.name === "corner_111111" || (c.single && (c.params[c.single] === TOOL_SPECS.find((s) => s.id === c.single)!.min || c.params[c.single] === TOOL_SPECS.find((s) => s.id === c.single)!.max)))) {
+    if (headName === "template_symmetrized" && (c.name === "corner_000000" || c.name === "corner_111111" || (c.single && (c.params[c.single] === specOf(c.single).min || c.params[c.single] === specOf(c.single).max)))) {
       writeFileSync(resolve(OUT, "deformed", `${c.name}.f32`), Buffer.from(out.buffer));
     }
   }
@@ -312,6 +326,10 @@ describe("dogrulama matrisi", () => {
           expect(Math.abs(s.extra.dy_mm!)).toBeLessThan(TOL);
         }
         if (name.startsWith("dorsal_hump")) expect(s.extra.perpendicular_mm!).toBeLessThan(TOL);
+        if (name.startsWith("nose_length")) {
+          expect(s.extra.perpendicular_mm!).toBeLessThan(TOL);
+          expect(s.extra.nasion_move_mm!).toBe(0);
+        }
         if (name.startsWith("tip_rotation")) {
           expect(Math.abs(s.extra.radius_change_mm!)).toBeLessThan(TOL);
           expect(Math.abs(s.extra.nasolabial_change_deg! - s.requested)).toBeLessThan(TOL);

@@ -5,11 +5,20 @@ export type NoseToolId =
   | "dorsal_hump" | "tip_projection" | "tip_rotation"
   | "tip_width" | "alar_base_width" | "bridge_width";
 export type NoseParameters = Record<NoseToolId, number>;
+
+/**
+ * Ek araclar (F14, sozlesme v1 disi, geriye uyumlu): parametreleri ISTEGE BAGLIDIR, gonderilmezse 0 sayilir.
+ * Sozlesmedeki alti arac, TOOL_SPECS ve rig bolgeleri degismez; ek araclar ayri listede (EXTRA_TOOL_SPECS).
+ */
+export type ExtraToolId = "nose_length";
+export type ExtraParameters = Record<ExtraToolId, number>;
+/** apply girdisi: alti sozlesme degeri (zorunlu) + ek araclar (istege bagli). */
+export type EditParameters = Readonly<NoseParameters> & Readonly<Partial<ExtraParameters>>;
 export type Unit = "mm" | "deg";
 export type StandardView = "front" | "right_45" | "left_45" | "right_90" | "left_90" | "base";
 
-export interface ToolSpec {
-  id: NoseToolId;
+export interface ToolSpec<Id extends string = NoseToolId> {
+  id: Id;
   label: string;
   unit: Unit;
   min: number;
@@ -67,6 +76,8 @@ export interface NoseFrame {
   readonly humpDirection: Vec3;
   /** Genislik araclari: anchor ciftinin orta noktasi x_c ve yari acikligi h (metre). */
   readonly widthCenters: Readonly<Record<"tip_width" | "alar_base_width" | "bridge_width", { xc: number; h: number }>>;
+  /** nose_length hareket yonu: YZ duzleminde nasion->nose_tip birim vektoru. */
+  readonly lengthDirection: Vec3;
 }
 
 export interface NoseEditorDiagnostics {
@@ -84,8 +95,11 @@ export interface NoseEditorDiagnostics {
 }
 
 export interface NoseEditor {
-  /** Sozlesme: alti mutlak degerden guncel konumlar. Donen dizi editore aittir; bir sonraki apply'a kadar gecerlidir. */
-  apply(parameters: Readonly<NoseParameters>): Float32Array;
+  /**
+   * Sozlesme: alti mutlak degerden guncel konumlar. Ek araclar (nose_length) istege baglidir, yoksa 0.
+   * Donen dizi editore aittir; bir sonraki apply'a kadar gecerlidir.
+   */
+  apply(parameters: EditParameters): Float32Array;
   /** Onayli ek: UV dikisinde kesintisiz, alan agirlikli kose normalleri. */
   computeNormals(positions: Float32Array, out?: Float32Array): Float32Array;
   /** Onayli ek: verilen konum dizisinde tum anchor'larin konumu (metre). F15 olcumleri icin. */

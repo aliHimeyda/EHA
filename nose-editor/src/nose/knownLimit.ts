@@ -4,14 +4,18 @@
 // Bu yardimci geometriyi DEGISTIRMEZ; arayuz isterse hafif bir uyari gostermek icin kullanir.
 
 import type { NoseParameters } from "./types";
+import { TOOL_SPECS } from "./toolSpecs";
+
+const PROJ = TOOL_SPECS.find((s) => s.id === "tip_projection")!;
+const ROT = TOOL_SPECS.find((s) => s.id === "tip_rotation")!;
 
 /** Sinir skoru esigi: -tip_projection(mm) + tip_rotation(deg)/2 bu degeri asarsa sinirdayiz. */
 export const KNOWN_LIMIT_SCORE = 10;
 
 /** -tip_projection(mm) + tip_rotation(deg)/2. Aralik disi degerler once TOOL_SPECS araligina sinirlanir. */
 export function knownLimitScore(parameters: Readonly<Pick<NoseParameters, "tip_projection" | "tip_rotation">>): number {
-  const proj = Math.min(4, Math.max(-4, parameters.tip_projection));
-  const rot = Math.min(15, Math.max(-15, parameters.tip_rotation));
+  const proj = Math.min(PROJ.max, Math.max(PROJ.min, parameters.tip_projection));
+  const rot = Math.min(ROT.max, Math.max(ROT.min, parameters.tip_rotation));
   return -proj + rot / 2;
 }
 

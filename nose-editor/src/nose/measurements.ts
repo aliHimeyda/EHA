@@ -1,7 +1,7 @@
 // Olcumler (tasarim notu §4 ve §8). Hepsi metre konumlardan; sonuc mm veya derece.
 // Ali F15 cizgileri icin measureProfile'i, dogrulama testleri measureToolChange'i kullanir.
 
-import type { NoseEditor, NoseToolId, RigAnchor, Vec3 } from "./types";
+import type { ExtraToolId, NoseEditor, NoseToolId, RigAnchor, Vec3 } from "./types";
 import { WIDTH_ANCHOR_PAIRS } from "./toolSpecs";
 
 /** YZ (profil) duzleminde b->a ve b->c vektorleri arasindaki aci (derece, 0..180). */
@@ -64,7 +64,7 @@ export interface ToolChange {
  *  tip_projection: nose_tip Δz;  dorsal_hump: dorsal_peak yer degistirmesi · n_hat;
  *  genislikler: X farkindaki degisim;  tip_rotation: (nose_tip - pivot) vektorunun YZ'deki isaretli donusu.
  */
-export function measureToolChange(editor: NoseEditor, before: Float32Array, after: Float32Array, tool: NoseToolId): ToolChange {
+export function measureToolChange(editor: NoseEditor, before: Float32Array, after: Float32Array, tool: NoseToolId | ExtraToolId): ToolChange {
   const b = editor.anchorPositions(before), a = editor.anchorPositions(after);
   const mm = 1000;
   switch (tool) {
@@ -77,6 +77,16 @@ export function measureToolChange(editor: NoseEditor, before: Float32Array, afte
       const along = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
       const perp = Math.hypot(d[0] - along * n[0], d[1] - along * n[1], d[2] - along * n[2]);
       return { measured: along * mm, extra: { perpendicular_mm: perp * mm } };
+    }
+    case "nose_length": {
+      // Burun uzunlugu measureProfile ile ayni tanim: |nasion - nose_tip| YZ (profil) duzleminde.
+      // Ek: ucun bu dogruya dik hareketi ve nasion hareketi (0 olmali).
+      const yz = (p: Vec3, q: Vec3) => Math.hypot(p[1] - q[1], p[2] - q[2]);
+      const len0 = yz(b.nose_tip, b.nasion), len1 = yz(a.nose_tip, a.nasion);
+      const d = sub(a.nose_tip, b.nose_tip), u = editor.frame.lengthDirection;
+      const along = d[0] * u[0] + d[1] * u[1] + d[2] * u[2];
+      const perp = Math.hypot(d[0] - along * u[0], d[1] - along * u[1], d[2] - along * u[2]);
+      return { measured: (len1 - len0) * mm, extra: { perpendicular_mm: perp * mm, nasion_move_mm: Math.hypot(...sub(a.nasion, b.nasion)) * mm } };
     }
     case "tip_rotation": {
       const c = editor.frame.rotationPivot;
