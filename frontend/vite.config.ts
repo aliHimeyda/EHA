@@ -70,6 +70,7 @@ export default defineConfig(({ mode }) => {
     server: {
       host: true,
       port: 5173,
+      strictPort: true,
       allowedHosts,
       // Proje kökünün dışındaki nose-editor dosyaları geliştirme sunucusunda da okunabilsin.
       fs: { allow: [searchForWorkspaceRoot(process.cwd()), noseEditorDir] },

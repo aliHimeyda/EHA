@@ -15,6 +15,7 @@ async def health(request: Request) -> dict[str, object]:
         "status": "ok",
         "pipeline": pipeline.label,
         "pipeline_kind": pipeline.kind,
+        "surface_version": getattr(pipeline.vggt_service, 'surface_version', 'sample' if pipeline.kind == 'sample' else 'custom'),
         #: auto kipinde gerçek hattın açılmama nedenleri (dosya yolu, paket, GPU)
         "missing": list(pipeline.missing),
         "video_enabled": settings.enable_video,
