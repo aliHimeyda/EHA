@@ -26,6 +26,33 @@ Kontrol: `GET /health` içinde `surface_version: "v20"`, başarılı POST yanıt
 hata verir; örnek modele geçmek için `EHA_PIPELINE=sample` özellikle seçilmelidir.
 Yeni kodu aldıktan sonra hem Python API sürecini hem Vite'ı yeniden başlatın.
 
+`v20-photo-guarded-5` sürümünde görünmeyen FLAME düzenleme referansı, önden
+kontrol edilen landmark hizalamasıyla yüzey üretiminden önce kurulur. Tam FLAME
+şekil optimizasyonu ve görünmeyen 2048 atlası bu yolda çalıştırılmaz. Görünen V20
+geometrisi aynı kalır; referansın şablon biçimi gerçek kişiye ait şekil olarak sunulmaz.
+Geçersiz ön hizalama ağır işlem başlamadan 422 verir; geçersiz fotoğraflar ve yetersiz
+VGGT geometrisi yine reddedilir. Hata günlüğü artık ret mesajını da içerir.
+
+Profil kamera hizalaması tekrar hesaplanmaz; aynı optimizasyon adayları önbelleğe
+alınır. Doku aktarımı profil düzeltmesini yalnız burunda kullanır, yanak/saçtaki
+özgün fotoğraf hizasını korur. Kısmen görünen üçgenler yalnız merkezleri kapalı
+diye dokusuz bırakılmaz. FLAME boyun desteği düzenlileştirilir ve alt sınırı düz
+kesilir; kafa arkası ve boyun hâlâ tahmini geometridir.
+
+Güncelleme sonrası `pip install -r backend/requirements.txt` çalıştırın.
+`threadpoolctl`, CPU izdüşümlerindeki BLAS iş parçacıklarını sınırlar; CUDA çıkarımını
+kısıtlamaz. `/health` içinde `surface_revision: "v20-photo-guarded-5"` görülmeli.
+Sunucu günlüğü ön işleme, çıkarım, hizalama, yüzey birleştirme, tamamlama, burun
+ve dışa aktarma sürelerini ayırır. `check_running_api.py` mevcut sunucuyu test eder;
+ek bir GPU modeli açmaz.
+
+Yerel doğrulamada iki farklı kişinin fotoğraflarıyla HTTP 200 alındı. Son altı
+fotoğraflı gerçek web isteği (önbellek kullanılmadan) yaklaşık 62 saniye sürdü;
+bu süre diğer donanım ve fotoğraflar için garanti değildir. Web formundan editöre
+geçiş, burun kaydırıcısı, sıfırlama ve GLB indirme kontrol edildi. V20'nin kendi
+tamamlama yüzeyi de tahmin içerir; özellikle saç tepesi, kafa arkası ve burun altı
+ayrıntıları bu kontrollerle ölçülmüş anatomiye dönüşmez.
+
 ## Çalıştırma (repo kökünden)
 
 ```powershell

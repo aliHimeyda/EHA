@@ -97,25 +97,29 @@ def _profile_fit_shift(samples: np.ndarray, y: np.ndarray, lo: float, hi: float)
 
 def _profile_samples(
     view: ViewObservation, categories: np.ndarray, vertices: np.ndarray, frame: NS.FaceFrame,
-    ridge: np.ndarray, support: tuple[float, float], *, detail: bool = False,
+    ridge: np.ndarray, support: tuple[float, float], *, detail: bool = False, cached=None,
 ) -> tuple[np.ndarray, tuple, dict] | None:
     # Kamerayı burun dışındaki yüz hattıyla kalibre et. Kameranın burun hatasını emmesini engeller.
-    transform, report = SF.refine_profile_camera(
-        view, categories, vertices, frame, PROFILE_CONFIG, exclude_nose=True,
-    )
-    scale = SF._work_scale(view, PROFILE_CONFIG)
-    cam = SF.Camera(view, scale, view.world_to_camera @ transform)
-    photo = SF._photo(view, categories, scale)
-    side = SF._side(cam, frame)
-    lo, hi, io_px = SF._rows(cam, frame, photo.head.shape)
-    if hi - lo < 2 or not np.isfinite(io_px) or io_px <= 1:
-        return None
-    target, skin = SF._photo_extreme(photo, side, lo, hi)
-    if detail:
-        target = _photo_edge(view, scale, side, lo, target, skin, io_px)
+    if cached is None:
+        transform, report = SF.refine_profile_camera(
+            view, categories, vertices, frame, PROFILE_CONFIG, exclude_nose=True,
+        )
+        scale = SF._work_scale(view, PROFILE_CONFIG)
+        cam = SF.Camera(view, scale, view.world_to_camera @ transform)
+        photo = SF._photo(view, categories, scale)
+        side = SF._side(cam, frame)
+        lo, hi, io_px = SF._rows(cam, frame, photo.head.shape)
+        if hi - lo < 2 or not np.isfinite(io_px) or io_px <= 1:
+            return None
+        target, skin = SF._photo_extreme(photo, side, lo, hi)
+        if detail:
+            target = _photo_edge(view, scale, side, lo, target, skin, io_px)
+    else:
+        projection, report = cached
+        cam, side, lo, hi, io_px, target, _, valid, _ = projection
     model_uv = cam.project(vertices)[0]
     model = SF._model_extreme(model_uv, side, lo, hi)
-    valid = skin & np.isfinite(model) & np.isfinite(target)
+    if cached is None:valid = skin & np.isfinite(model) & np.isfinite(target)
     gap = np.zeros(hi - lo)
     gap[valid] = target[valid] - model[valid]
 
@@ -540,6 +544,7 @@ def _refine_profile_fit(
         if flatten:
             mesh = flatten_underside(mesh, fused.mesh_faces, frame)
     first_profiles, total = None, np.zeros(len(y))
+    profile_cache = {}
     for _ in range(passes):
         section = NS.midline(frame.to_face(mesh), frame, NS.NoseSilhouetteConfig(midline_halfwidth_frac=0.09))
         if section is None:
@@ -551,9 +556,11 @@ def _refine_profile_fit(
         for view in bundle.views:
             if view.slot not in SF.PROFILE_SLOTS:
                 continue
-            sample = _profile_samples(view, cats[view.slot], vertices, frame, ridge, (lo, hi), detail=True)
+            sample = _profile_samples(view, cats[view.slot], vertices, frame, ridge, (lo, hi), detail=True,
+                                      cached=profile_cache.get(view.slot))
             if sample is None:
                 continue
+            profile_cache[view.slot] = (sample[2],sample[3])
             # Kamera ilk yüzeye göre kuruldu; sonraki geçişlerde hat güncel yüzeyle yeniden ölçülür.
             cam, side, row0, row1, io_px, target, _, valid, nose_rows = sample[2]
             model = SF._model_extreme(cam.project(mesh)[0], side, row0, row1)
@@ -613,7 +620,8 @@ def _refine_profile_fit(
     return points, mesh, {"applied": moved > 0, "mode": "profile_fit", "moved_vertices": moved, **carve,
                           "underside": underside, "nose_base": base_report, "tip_round": tip_report,
                           "min_shift_io": round(float(total.min()), 4), "max_shift_io": round(float(total.max()), 4),
-                          "profiles": _measure(first_profiles, mesh)}
+                          "profiles": _measure(first_profiles, mesh),
+                          "texture_cameras": {slot: value[0][0].w2c[:3].tolist() for slot,value in first_profiles.items()}}
 
 
 def refine_nose(

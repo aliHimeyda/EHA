@@ -82,7 +82,7 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(PipelineError)
     async def _pipeline_error(request: Request, error: PipelineError) -> JSONResponse:
         rid = request_reconstruction_id(request)
-        logger.info("reconstruction %s rejected: %s (%s)", rid, error.code, error.field)
+        logger.info("reconstruction %s rejected: %s (%s): %s", rid, error.code, error.field, error.message)
         return error_response(error.code, error.message, error.field, rid)
 
     @app.exception_handler(RequestValidationError)

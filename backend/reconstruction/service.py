@@ -8,6 +8,7 @@ geometri kontrolü → ``ViewObservation``.
 from __future__ import annotations
 
 import logging
+import time
 from dataclasses import dataclass, field, replace
 from typing import Any, Protocol
 
@@ -208,15 +209,21 @@ class VggtOmegaService:
         self.last_diagnostics = diagnostics
 
         slots = self._validate_capture(capture)
+        stage_started = time.perf_counter()
+        logger.info('reconstruction %s: analyzing %d input photographs',capture.reconstruction_id,len(slots))
         analyses = [self._analyze_view(slot, capture) for slot in slots]
         analyses += [self._analyze_extra(slot, extra_photos[slot]) for slot in EXTRA_SLOTS if slot in extra_photos]
         boxes, model_hw, crop_mode = self._crop_boxes(analyses)
         diagnostics.model_hw = model_hw
         prepared = [self._prepare_view(a, box, model_hw, crop_mode, diagnostics) for a, box in zip(analyses, boxes)]
+        logger.info('reconstruction %s: preprocessing %.2fs',capture.reconstruction_id,time.perf_counter()-stage_started)
 
         images = np.stack([view.model_rgb for view in prepared])
         self.last_model_images = images  # hata ayıklama ve görselleştirme için; sözleşmenin parçası değil
+        stage_started = time.perf_counter()
+        logger.info('reconstruction %s: VGGT inference starting',capture.reconstruction_id)
         raw = self._runner.predict(images)
+        logger.info('reconstruction %s: VGGT inference wall %.2fs',capture.reconstruction_id,time.perf_counter()-stage_started)
         diagnostics.inference_ms = raw.inference_ms
         diagnostics.peak_vram_gb = raw.peak_vram_gb
 
@@ -241,6 +248,7 @@ class VggtOmegaService:
         )
         bundle = VggtBundle(reconstruction_id=capture.reconstruction_id, views=views)
         if self.config.view_alignment == "sim3":
+            stage_started = time.perf_counter()
             report: dict[str, dict[str, Any]] = {}
             bundle = alignment.register_to_front(
                 bundle,
@@ -250,6 +258,7 @@ class VggtOmegaService:
             )
             for slot, info in report.items():
                 diagnostics.per_view[slot]["alignment"] = info
+            logger.info('reconstruction %s: view alignment %.2fs',capture.reconstruction_id,time.perf_counter()-stage_started)
         logger.info(
             "reconstruction %s: %d görünüm, %s, %.0f ms, tepe VRAM %.2f GB",
             capture.reconstruction_id, len(views), self.model_hw, raw.inference_ms, raw.peak_vram_gb,

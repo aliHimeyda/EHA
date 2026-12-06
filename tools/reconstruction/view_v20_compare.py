@@ -33,6 +33,7 @@ controls.enableDamping=true;scene.add(new T.HemisphereLight(0xffffff,0x79889c,2)
 const light=new T.DirectionalLight(0xffffff,2);light.position.set(1,2,3);scene.add(light);
 const loader=new GLTFLoader();const models={};const routes=MODEL_ROUTES;let target=new T.Vector3(),radius=.25,active=routes.textured?'textured':'combined';
 function materialize(root){root.traverse(m=>{if(m.userData.eha_edit_proxy){m.visible=false;return;}if(!m.isMesh)return;const old=m.material;
+if(old.map)old.map.anisotropy=8;
 m.userData.lit=old;m.userData.photo=new T.MeshBasicMaterial({map:old.map||null,vertexColors:!!m.geometry.attributes.color,
 color:old.color||0xffffff,side:T.DoubleSide});m.material=m.userData.photo;});}
 function setView(v){const d={front:[0,0,1],right:[1,0,0],left:[-1,0,0],base:[0,-.75,1],rear:[0,0,-1]}[v];
