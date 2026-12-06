@@ -11,6 +11,7 @@ import { FlowStepper } from '@/shared/components/FlowStepper';
 import { button, updateButton } from '@/shared/ui/button';
 import { PhotoPlate, plateTitle, stagger } from './PhotoPlate';
 import { fillSamplePhotos } from './uploadController';
+import { openVideoScan } from './VideoScanModal';
 
 const TOTAL = REQUIRED_PHOTO_SLOTS.length;
 
@@ -91,6 +92,20 @@ export class UploadPage extends Component {
       className: cx('gap-2.5 rounded-lg', className),
       attrs: { dataset: { cameraCapture: '' } },
       onClick: () => openCameraCapture(),
+    });
+  }
+
+  /** İkinci yol: kaydedilmiş videodan açıları kamera kurallarıyla çıkarır. */
+  private videoButton(className: string): HTMLElement {
+    return button({
+      variant: 'stage',
+      icon: 'video_library',
+      iconClass: 'text-[20px]',
+      label: 'Video ile tanımla',
+      labelClass: 'font-label text-[15px] leading-5 font-semibold',
+      className: cx('gap-2.5 rounded-lg', className),
+      attrs: { dataset: { videoScan: '' } },
+      onClick: () => void openVideoScan(),
     });
   }
 
@@ -206,7 +221,12 @@ export class UploadPage extends Component {
         'section',
         { class: 'mt-16 grid grid-cols-[minmax(0,1fr)_auto] items-end gap-10 animate-rise-in [animation-delay:40ms]' },
         this.headline(false),
-        h('div', { class: 'flex flex-col items-end gap-2 pb-1' }, this.cameraButton('px-6 py-3.5'), this.sampleLink('-mr-2')),
+        h(
+          'div',
+          { class: 'flex flex-col items-end gap-2 pb-1' },
+          h('div', { class: 'flex items-center gap-3' }, this.videoButton('px-5 py-3.5'), this.cameraButton('px-6 py-3.5')),
+          this.sampleLink('-mr-2'),
+        ),
       ),
       h(
         'section',
@@ -243,6 +263,7 @@ export class UploadPage extends Component {
         'section',
         { class: 'mt-8 flex flex-col gap-2.5 animate-rise-in [animation-delay:100ms]' },
         this.cameraButton('w-full px-5 py-4'),
+        this.videoButton('w-full px-5 py-3.5'),
         h('p', { class: 'font-body text-body-sm text-studio-faint text-center' }, 'Sizi her açıya yönlendirir; doğru pozda kendiliğinden çeker.'),
       ),
       h(

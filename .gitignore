@@ -9,3 +9,7 @@ __pycache__/
 .pytest_cache/
 /backend/.env
 /frontend/.vite/
+
+# MICA (MPI-IS, yalnız ticari olmayan araştırma lisansı) ve büyük model dosyaları: repoya eklenmez
+/MICA/
+/backend/model_dosyalari/
