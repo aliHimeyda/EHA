@@ -120,7 +120,7 @@ def main() -> int:
             if version in ("v12", "v13", "v14", "v15", *V16_FAMILY):
                 from backend.reconstruction.head_surface import complete_head
 
-                fused = complete_head(fused, bundle, open_base=version in ("v13", "v14", "v15", *V16_FAMILY),
+                fused = complete_head(fused, bundle, clean_topology=False, open_base=version in ("v13", "v14", "v15", *V16_FAMILY),
                                       nasal_cleanup=version in ("v14", "v15", *V16_FAMILY),
                                       scalp_segmenter=(service._segmenter.segment_categories
                                                        if version in ("v15", *V16_FAMILY) else None))

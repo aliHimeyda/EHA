@@ -151,8 +151,10 @@ class VggtOmegaService:
         face_analyzer: FaceAnalyzer | None = None,
         head_segmenter: HeadSegmenter | None = None,
         runner: PredictionRunner | None = None,
+        flame_compatible_landmarks: bool = False,
     ) -> None:
         self.config = config or ReconstructionConfig()
+        self._flame_compatible_landmarks = flame_compatible_landmarks
         if self.config.background_mode not in ("white", "keep"):
             raise ValueError(f"background_mode 'white' veya 'keep' olmalı: {self.config.background_mode!r}")
         if self.config.view_alignment not in ("sim3", "none"):
@@ -252,6 +254,10 @@ class VggtOmegaService:
             "reconstruction %s: %d görünüm, %s, %.0f ms, tepe VRAM %.2f GB",
             capture.reconstruction_id, len(views), self.model_hw, raw.inference_ms, raw.peak_vram_gb,
         )
+        if self._flame_compatible_landmarks:
+            bundle = self._adapt_flame_landmarks(
+                bundle, prepared, diagnostics
+            )
         return bundle
 
     def reconstruct_face_detail(self, capture: CaptureSet, reference: VggtBundle):
@@ -285,6 +291,92 @@ class VggtOmegaService:
         return VggtBundle(reconstruction_id=detail.reconstruction_id, views=views), images, report
 
     # ----------------------------------------------------------------- helpers
+
+    def _adapt_flame_landmarks(
+        self, bundle, prepared, diagnostics
+    ) -> VggtBundle:
+
+        prepared_by_slot = {
+            item.slot: item for item in prepared
+        }
+
+        adapted = []
+
+        for view in bundle.views:
+            item = prepared_by_slot[view.slot]
+            face = item.face
+
+            if face.source == "segmentation":
+                points = np.zeros((7, 2), dtype=np.float32)
+                valid = np.zeros(7, dtype=bool)
+
+            else:
+                original = face.flame_landmarks_px
+
+                if original is None:
+                    raise PipelineError(
+                        "BUILD_FAILED",
+                        "FLAME landmark coordinates missing.",
+                        view.slot,
+                    )
+
+                original = np.asarray(
+                    original, dtype=np.float32
+                )
+
+                if original.shape != (7, 2):
+                    raise PipelineError(
+                        "BUILD_FAILED",
+                        "Invalid FLAME landmark shape.",
+                        view.slot,
+                    )
+
+                points = preprocess.apply_homogeneous(
+                    view.original_to_model_px,
+                    original,
+                ).astype(np.float32)
+
+                height, width = view.face_mask.shape
+
+                inside = (
+                    np.isfinite(points).all(axis=1)
+                    & (points[:, 0] >= 0)
+                    & (points[:, 0] <= width - 1)
+                    & (points[:, 1] >= 0)
+                    & (points[:, 1] <= height - 1)
+                )
+
+                valid = (
+                    expected_landmark_valid(
+                        face.yaw_deg, self.config
+                    )
+                    & inside
+                )
+
+                points[~valid] = 0.0
+
+            adapted.append(
+                replace(
+                    view,
+                    landmarks_px=np.ascontiguousarray(
+                        points, dtype=np.float32
+                    ),
+                    landmark_valid=np.ascontiguousarray(
+                        valid, dtype=np.bool_
+                    ),
+                )
+            )
+
+            diagnostics.per_view[view.slot][
+                "flame_landmark_ids"
+            ] = [4, 33, 263, 61, 291, 98, 327]
+
+            diagnostics.per_view[view.slot][
+                "flame_landmark_valid"
+            ] = valid.tolist()
+
+        return replace(bundle, views=tuple(adapted))
+
     def _validate_capture(self, capture: CaptureSet) -> list[str]:
         if capture.video is not None:
             raise PipelineError("UNSUPPORTED_INPUT", "Video yükleme bu sürümde desteklenmiyor.", "video")
@@ -380,8 +472,39 @@ class VggtOmegaService:
         else:
             oval_model = preprocess.apply_homogeneous(to_model, face.face_oval_px)
             face_mask = preprocess.polygon_mask(oval_model, model_hw)
-            if config.profile_mask_from_segmentation and abs(face.yaw_deg) >= config.side_occlusion_yaw_deg:
-                face_mask |= face_skin  # profilde oval çok dar
+            if self._flame_compatible_landmarks:
+                # adaptive_face_mask_v1
+                import cv2
+
+                count, labels, stats, _ = (
+                    cv2.connectedComponentsWithStats(
+                        face_skin.astype(np.uint8),
+                        connectivity=8,
+                    )
+                )
+
+                for component_id in range(1, count):
+                    component = labels == component_id
+
+                    area = int(
+                        stats[component_id, cv2.CC_STAT_AREA]
+                    )
+
+                    overlap = int(
+                        np.count_nonzero(component & face_mask)
+                    )
+
+                    if area >= 25 and overlap >= max(
+                        10, int(area * 0.05)
+                    ):
+                        face_mask |= component
+
+            elif (
+                config.profile_mask_from_segmentation
+                and abs(face.yaw_deg)
+                >= config.side_occlusion_yaw_deg
+            ):
+                face_mask |= face_skin
         accessory_in_face = face_mask & (categories == ACCESSORIES)
         accessory_fraction = float(accessory_in_face.sum()) / max(int(face_mask.sum()), 1)
         if config.exclude_accessories_from_face:

@@ -71,7 +71,11 @@ def _cavities(rgb, landmarks, *, wide=False):
             continue
         component = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
         selected = labels == component
-        if not 70 <= selected.sum() <= (2200 if wide else 1400):
+        if wide:
+            if not 70 <= selected.sum() <= 2200:
+                continue
+        # Yakın alttan çekimde delik daha büyük görünür (main): arama alanına oranla da kabul edilir.
+        elif not (70 <= selected.sum() <= 1400 or 0.015 <= selected.sum() / max(int(zone.sum()), 1) <= 0.45):
             continue
         positions = unit[selected]
         center = positions.mean(axis=0)

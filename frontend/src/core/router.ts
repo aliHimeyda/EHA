@@ -1,6 +1,6 @@
 import type { Component } from './component';
 
-export type RoutePath = '/upload' | '/processing' | '/editor' | '/compare';
+export type RoutePath = '/upload' | '/camera' | '/processing' | '/editor' | '/compare';
 
 export interface RouteDefinition {
   path: RoutePath;

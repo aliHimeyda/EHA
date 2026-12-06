@@ -449,6 +449,130 @@
   }
 }
 
+/* ---------------------------------------------------------------- Fotoğraf stüdyosu */
+@layer components {
+  /* Gece stüdyosu zemini: tepeden düşen yumuşak ışık, kenarlarda karanlık. */
+  .studio-ground {
+    background-color: theme('colors.studio-bg');
+    background-image:
+      radial-gradient(ellipse 70% 46% at 50% -8%, rgb(124 202 216 / 0.13), transparent 70%),
+      radial-gradient(ellipse 120% 80% at 50% 120%, rgb(0 0 0 / 0.55), transparent 60%);
+  }
+  .studio-ground ::selection {
+    background: rgb(124 202 216 / 0.32);
+    color: theme('colors.studio-text');
+  }
+  .studio-ground {
+    caret-color: theme('colors.stage-accent');
+    --tw-ring-offset-color: theme('colors.studio-bg');
+  }
+  .studio-ground :where(a, button, summary, [tabindex]):focus-visible {
+    --tw-ring-color: theme('colors.stage-accent');
+    --tw-ring-offset-color: theme('colors.studio-bg');
+  }
+  .studio-ground * {
+    scrollbar-color: theme('colors.studio-line-strong') transparent;
+  }
+  .studio-ground ::-webkit-scrollbar-thumb {
+    background-color: theme('colors.studio-line-strong');
+  }
+
+  /* Vizör köşeleri: fotoğraf levhaları ve kamera çerçevesinin ortak imzası. */
+  .vf-corners {
+    --vf-color: rgb(124 202 216 / 0.55);
+    --vf-len: 14px;
+    --vf-w: 1.5px;
+    background:
+      linear-gradient(var(--vf-color) 0 0) top left / var(--vf-len) var(--vf-w),
+      linear-gradient(var(--vf-color) 0 0) top left / var(--vf-w) var(--vf-len),
+      linear-gradient(var(--vf-color) 0 0) top right / var(--vf-len) var(--vf-w),
+      linear-gradient(var(--vf-color) 0 0) top right / var(--vf-w) var(--vf-len),
+      linear-gradient(var(--vf-color) 0 0) bottom left / var(--vf-len) var(--vf-w),
+      linear-gradient(var(--vf-color) 0 0) bottom left / var(--vf-w) var(--vf-len),
+      linear-gradient(var(--vf-color) 0 0) bottom right / var(--vf-len) var(--vf-w),
+      linear-gradient(var(--vf-color) 0 0) bottom right / var(--vf-w) var(--vf-len);
+    background-repeat: no-repeat;
+    pointer-events: none;
+    transition: inset 420ms cubic-bezier(0.16, 1, 0.3, 1), opacity 260ms ease-out;
+  }
+
+  /* Boş levha: üzerine gelince yukarıdan aşağı ince bir tarama ışığı geçer. */
+  .plate-scan {
+    position: absolute;
+    inset-inline: 0;
+    top: 0;
+    height: 38%;
+    background: linear-gradient(to bottom, transparent, rgb(124 202 216 / 0.10) 70%, rgb(124 202 216 / 0.35) 99%, transparent);
+    transform: translateY(-100%);
+    opacity: 0;
+    pointer-events: none;
+  }
+  .group:hover .plate-scan,
+  .group:focus-visible .plate-scan {
+    animation: plate-scan 1.7s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+  }
+
+  /* İşlem sürerken levhalarda sürekli tarama (gecikme --scan-delay ile kaydırılır). */
+  .plate-scan[data-running] {
+    animation: plate-scan 2.8s cubic-bezier(0.45, 0, 0.2, 1) var(--scan-delay, 0ms) infinite;
+  }
+
+  /* Geometri aşaması: fotoğrafın üstünde yüz bölgesine yoğunlaşan üçgen ağ. */
+  .mesh-veil {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    --mesh: rgb(124 202 216 / 0.32);
+    background:
+      repeating-linear-gradient(0deg, transparent 0 13px, var(--mesh) 13px 14px),
+      repeating-linear-gradient(60deg, transparent 0 13px, var(--mesh) 13px 14px),
+      repeating-linear-gradient(120deg, transparent 0 13px, var(--mesh) 13px 14px);
+    -webkit-mask-image: radial-gradient(ellipse 46% 40% at 50% 42%, #000 35%, transparent 100%);
+    mask-image: radial-gradient(ellipse 46% 40% at 50% 42%, #000 35%, transparent 100%);
+    opacity: 0;
+    transition: opacity 900ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Yazılan yönergenin imleci */
+  .tw-caret {
+    display: inline-block;
+    width: 2px;
+    height: 0.95em;
+    margin-left: 3px;
+    vertical-align: -0.08em;
+    border-radius: 1px;
+    background: currentColor;
+    opacity: 0.85;
+    animation: caret-blink 1s steps(1, end) infinite;
+  }
+  .tw-caret[data-done] {
+    animation: caret-fade 900ms ease-out 700ms both;
+  }
+
+  /* Kural ihlali: uyarı satırı yumuşakça nabız atar. */
+  .warn-pulse {
+    animation: warn-pulse 1.3s ease-in-out infinite;
+  }
+}
+
+@keyframes plate-scan {
+  0% { transform: translateY(-100%); opacity: 0; }
+  12% { opacity: 1; }
+  88% { opacity: 1; }
+  100% { transform: translateY(265%); opacity: 0; }
+}
+@keyframes caret-blink {
+  0%, 49% { opacity: 0.85; }
+  50%, 100% { opacity: 0; }
+}
+@keyframes caret-fade {
+  to { opacity: 0; }
+}
+@keyframes warn-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.55; }
+}
+
 /* Az hareket tercihinde: yer değiştiren hareketler kalkar, durum bildiren renk/opaklık geçişleri kalır. */
 @media (prefers-reduced-motion: reduce) {
   .animate-spin {
@@ -480,6 +604,11 @@
   .btn-attention::after,
   .animate-float,
   .scan-line,
+  .plate-scan,
+  .plate-scan[data-running],
+  .animate-ping,
+  .warn-pulse,
+  .tw-caret,
   .animate-shake,
   .animate-bump {
     animation: none !important;

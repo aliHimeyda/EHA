@@ -1,0 +1,9 @@
+# HTTP katmanı (backend/api). numpy sürümünü requirements-reconstruction.txt belirler.
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+python-multipart>=0.0.9
+numpy
+pillow>=10.0
+# testler
+pytest>=8
+httpx>=0.27

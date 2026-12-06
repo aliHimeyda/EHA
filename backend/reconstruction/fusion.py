@@ -32,6 +32,7 @@ class FusionConfig:
     outlier_neighbors: int = 20
     outlier_std_ratio: float = 2.0
     poisson_depth: int = 8               # 9: daha çok delik ve 4-5 kat yavaş (kisi3: açık kenar %1.5 → %0.2)
+    poisson_threads: int = -1            # A/B runner uses 1 to reduce parallel Poisson variation
     mesh_density_quantile: float = 0.02  # Poisson'un düşük yoğunluklu (uydurulmuş) bölgeleri atılır
     mesh_max_dist_frac: float = 0.05     # noktalara bu uzaklıktan (çap oranı) uzak yüzey atılır
     mesh_max_triangles: int = 300_000
@@ -523,7 +524,9 @@ def sample_surface(vertices, faces, colors, reference_points, reference_ids, cou
 def _poisson_mesh(fused: FusedHead, pcd, cfg: FusionConfig) -> None:
     import open3d as o3d
 
-    mesh, densities = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(pcd, depth=cfg.poisson_depth)
+    mesh, densities = o3d.geometry.TriangleMesh.create_from_point_cloud_poisson(
+        pcd, depth=cfg.poisson_depth, n_threads=cfg.poisson_threads
+    )
     densities = np.asarray(densities)
     drop = densities < np.quantile(densities, cfg.mesh_density_quantile)
     vertices = o3d.geometry.PointCloud(mesh.vertices)

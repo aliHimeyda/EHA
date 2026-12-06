@@ -1,0 +1,7 @@
+# Tüm backend (API + gerçek üretim hattı), repo kökündeki .venv'e (Python 3.12) kurulur.
+# Önce CUDA'lı torch: uv pip install --python .venv torch torchvision --index-url https://download.pytorch.org/whl/cu128
+-r requirements-reconstruction.txt
+-r requirements-api.txt
+# Hüsna'nın FLAME HeadBuilder'ı
+scipy
+trimesh

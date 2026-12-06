@@ -5,7 +5,7 @@ import type { RoutePath } from '@/core/router';
 import { sessionManager } from '@/model/sessionManager';
 import { appStore, type ReconstructionState } from '@/state/appState';
 
-type StepPath = Exclude<RoutePath, '/processing'>;
+type StepPath = Exclude<RoutePath, '/processing' | '/camera'>;
 
 const STEPS: { path: StepPath; number: number; label: string }[] = [
   { path: '/upload', number: 1, label: 'Fotoğraflar' },
@@ -14,7 +14,7 @@ const STEPS: { path: StepPath; number: number; label: string }[] = [
 ];
 
 /** Akış üzerindeki konum: 0 = fotoğraflar, 1 = düzenleme, 2 = karşılaştırma; işlem sırasında 0…1 arası. */
-const STEP_INDEX: Record<RoutePath, number> = { '/upload': 0, '/processing': 1, '/editor': 1, '/compare': 2 };
+const STEP_INDEX: Record<RoutePath, number> = { '/upload': 0, '/camera': 0, '/processing': 1, '/editor': 1, '/compare': 2 };
 
 /** Sayfalar arasında taşınan son durum: yeni sayfadaki adım çubuğu buradan canlanarak gelir. */
 let lastIndex: number | null = null;

@@ -1,3 +1,4 @@
+import type { ServerPipeline } from '@/services/api/reconstructionApi';
 import type {
   CompareMode,
   NoseParameters,
@@ -19,11 +20,22 @@ export interface SlotError {
   message: string;
 }
 
+/** Fotoğraf kuralı uyarısı (dosyadan seçilen fotoğrafta gözlük ya da kapalı alın). */
+export interface SlotWarning {
+  kind: 'glasses' | 'forehead';
+  title: string;
+  message: string;
+}
+
 export interface SlotState {
   status: SlotStatus;
   file: File | null;
   previewUrl: string | null;
   error: SlotError | null;
+  /** Kural uyarısı; model oluşturmayı engellemez, kartta gösterilir. */
+  warning?: SlotWarning | null;
+  /** Kural denetimi sürüyor. */
+  checking?: boolean;
 }
 
 // ---------------------------------------------------------------- Üretim
@@ -41,6 +53,8 @@ export interface ReconstructionState {
   finishedAt: number | null;
   stages: Record<StageId, StageStatus>;
   error: AppError | null;
+  /** Modeli üreten sunucu hattı; `sample` ise model kişinin fotoğraflarından üretilmemiştir. */
+  pipeline: ServerPipeline | null;
 }
 
 // ---------------------------------------------------------------- Editör ve görünüm
@@ -99,6 +113,7 @@ const initialState: AppState = {
     left_45: emptySlot(),
     right_90: emptySlot(),
     left_90: emptySlot(),
+    base: emptySlot(),
     video: emptySlot(),
   },
   reconstruction: {
@@ -108,6 +123,7 @@ const initialState: AppState = {
     finishedAt: null,
     stages: initialStages(),
     error: null,
+    pipeline: null,
   },
   editor: initialEditorState(),
   view: { view: 'right_90', zoom: 100 },

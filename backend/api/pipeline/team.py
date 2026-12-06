@@ -1,0 +1,153 @@
+"""Gerçek üretim hattı: Emirhan'ın ``VggtOmegaService`` → Hüsna'nın FLAME ``HeadBuilder``.
+
+* ``missing_requirements``: hattın açılabilmesi için gereken dosya, paket ve GPU denetimi. Ağır
+  paketler (torch, mediapipe, open3d) içe aktarılmadan, yalnızca varlıkları kontrol edilir.
+* ``TeamVggtService`` / ``TeamHeadBuilder``: iki modülü sözleşme arayüzünde sarar. Modüller kendi
+  ``PipelineError``'larını fırlatır (aynı sınıf: ``backend.contracts``); API bunları doğrudan
+  hata zarfına çevirir. Hüsna'nın modülünün İngilizce iç mesajları günlüğe yazılır, kullanıcıya
+  Türkçe açıklama gider.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import logging
+import sys
+import time
+from dataclasses import dataclass, replace
+from typing import Any
+
+from ..config import Settings
+from ..contracts import PIPELINE_PHOTO_SLOTS, CaptureSet, PipelineError, VggtBundle
+
+logger = logging.getLogger("eha.pipeline")
+
+#: Gerçek hattın içe aktardığı paketler (pip adı, modül adı).
+_REQUIRED_PACKAGES: tuple[tuple[str, str], ...] = (
+    ("torch (CUDA)", "torch"),
+    ("mediapipe", "mediapipe"),
+    ("opencv-python-headless", "cv2"),
+    ("scipy", "scipy"),
+    ("open3d", "open3d"),
+    ("trimesh", "trimesh"),
+    ("einops", "einops"),
+    ("safetensors", "safetensors"),
+)
+
+#: Hüsna'nın modülünden gelen İngilizce iç mesajların yerine kullanıcıya gösterilen açıklama.
+_USER_MESSAGES = {
+    "INSUFFICIENT_GEOMETRY": (
+        "Fotoğraflardan güvenilir bir yüz geometrisi çıkarılamadı. Yüzün tamamen göründüğü, "
+        "aydınlık ve net fotoğraflarla yeniden deneyin."
+    ),
+    "BUILD_FAILED": "Kafa modeli oluşturulamadı. Fotoğrafları yeniden çekip tekrar deneyin.",
+}
+
+
+@dataclass(frozen=True)
+class Requirement:
+    name: str
+    detail: str
+
+    def __str__(self) -> str:
+        return f"{self.name}: {self.detail}"
+
+
+def missing_requirements(settings: Settings, *, check_gpu: bool = True) -> list[Requirement]:
+    """Gerçek hattın açılması için eksik olanlar. Boş liste: hat kurulabilir."""
+    missing: list[Requirement] = []
+    files = (
+        ("VGGT-Ω ağırlığı", settings.vggt_checkpoint),
+        ("MediaPipe yüz modeli", settings.face_landmarker),
+        ("MediaPipe segmentasyon modeli", settings.head_segmenter),
+        ("FLAME 2023 Open modeli", settings.flame_model),
+        ("FLAME–MediaPipe nokta eşlemesi", settings.flame_embedding),
+        ("FLAME UV atlası", settings.flame_uv_atlas),
+    )
+    for name, path in files:
+        if not path.is_file():
+            missing.append(Requirement(name, str(path)))
+    if importlib.util.find_spec("vggt_omega") is None and not (settings.vggt_source_dir / "vggt_omega").is_dir():
+        missing.append(Requirement("VGGT-Ω kaynak kodu", str(settings.vggt_source_dir)))
+    for name, module in _REQUIRED_PACKAGES:
+        if importlib.util.find_spec(module) is None:
+            missing.append(Requirement("Python paketi", name))
+    if check_gpu and settings.device.startswith("cuda") and importlib.util.find_spec("torch") is not None:
+        import torch
+
+        if not torch.cuda.is_available():
+            missing.append(Requirement("GPU", "torch CUDA göremiyor (CUDA'lı torch kurulu mu?)"))
+    return missing
+
+
+class TeamVggtService:
+    """``VggtOmegaService``'i API'ye bağlar. ``base`` fotoğrafı henüz hatta kullanılmadığı için ayıklanır."""
+
+    def __init__(self, service: Any) -> None:
+        self._service = service
+
+    def reconstruct(self, capture: CaptureSet) -> VggtBundle:
+        photos = {slot: media for slot, media in capture.photos.items() if slot in PIPELINE_PHOTO_SLOTS}
+        if len(photos) != len(capture.photos):
+            logger.info("reconstruction %s: alt açı fotoğrafı şimdilik modele katılmıyor", capture.reconstruction_id)
+        return self._service.reconstruct(replace(capture, photos=photos))
+
+
+class TeamHeadBuilder:
+    """Hüsna'nın ``HeadBuilder``'ı; aşama süreleri ve kalite raporu günlüğe yazılır."""
+
+    def __init__(self, builder: Any) -> None:
+        self._builder = builder
+
+    def build_glb(self, bundle: VggtBundle) -> bytes:
+        try:
+            result = self._builder.build_with_report(bundle)
+        except PipelineError as error:
+            user_message = _USER_MESSAGES.get(error.code)
+            logger.warning("reconstruction %s head builder: %s %s", bundle.reconstruction_id, error.code, error.message)
+            if user_message is None:
+                raise
+            raise PipelineError(error.code, user_message, error.field) from error
+        report = result.report
+        stages = ", ".join(f"{name} {seconds:.2f}s" for name, seconds in report.get("stage_seconds", {}).items())
+        logger.info(
+            "reconstruction %s head builder: %s (iyileştirme %s, katsayı %.2f)",
+            bundle.reconstruction_id, stages, report.get("refinement_status"), report.get("refinement_factor") or 0.0,
+        )
+        return result.glb_bytes
+
+
+def create_team_pipeline(settings: Settings) -> tuple[TeamVggtService, TeamHeadBuilder]:
+    """İki modülü açılışta bir kez kurar (VGGT-Ω GPU'ya, FLAME belleğe yüklenir)."""
+    if str(settings.vggt_source_dir) not in sys.path and (settings.vggt_source_dir / "vggt_omega").is_dir():
+        sys.path.insert(0, str(settings.vggt_source_dir))
+
+    from backend.head_builder.builder import HeadBuilder
+    from backend.head_builder.config import HeadBuilderConfig
+    from backend.reconstruction.config import ReconstructionConfig
+    from backend.reconstruction.service import VggtOmegaService
+
+    started = time.perf_counter()
+    service = VggtOmegaService(
+        ReconstructionConfig(
+            checkpoint_path=settings.vggt_checkpoint,
+            face_landmarker_path=settings.face_landmarker,
+            head_segmenter_path=settings.head_segmenter,
+            device=settings.device,
+        ),
+        # HeadBuilder FLAME ile eşlenen MediaPipe noktalarını (4, 33, 263, 61, 291, 98, 327) bekler.
+        flame_compatible_landmarks=True,
+    )
+    loaded_vggt = time.perf_counter()
+    builder = HeadBuilder(
+        HeadBuilderConfig(
+            model_path=settings.flame_model,
+            embedding_path=settings.flame_embedding,
+            uv_atlas_path=settings.flame_uv_atlas,
+        )
+    )
+    logger.info(
+        "team pipeline loaded: VGGT-Ω %.1fs, FLAME HeadBuilder %.1fs",
+        loaded_vggt - started, time.perf_counter() - loaded_vggt,
+    )
+    return TeamVggtService(service), TeamHeadBuilder(builder)

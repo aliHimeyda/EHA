@@ -1,0 +1,6 @@
+-r requirements-reconstruction.txt
+scipy>=1.11
+trimesh>=4.0
+pygltflib>=1.16
+matplotlib>=3.8
+xatlas
