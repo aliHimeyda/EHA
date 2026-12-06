@@ -58,6 +58,7 @@ export async function startReconstruction(): Promise<void> {
     finishedAt: null,
     stages: { ...initialStages(), check: 'active' },
     error: null,
+    pipeline: null,
   });
   router.navigate('/processing');
 
@@ -84,6 +85,7 @@ export async function startReconstruction(): Promise<void> {
       reconstructionId: session.reconstructionId,
       finishedAt: performance.now(),
       stages: { check: 'done', geometry: 'done', texture: 'done', editor: 'done' },
+      pipeline: result.pipeline,
     });
     controller = null;
     router.navigate('/editor', { replace: true });

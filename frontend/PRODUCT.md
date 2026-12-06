@@ -32,7 +32,7 @@ The model is personal: it is built from the user's own photos, and the texture c
 - Name: "3B Burun Simülasyonu". Clinical, calm and polite tone. The user asked for the capture flow to feel "kibar, sinematik ve profesyonel", not "AI-made".
 
 ## Evidence on Hand
-- A demo 3D head (`api/samples/95_real_person.glb`) and photos rendered from it. Personal sample photos in `public/samples` are gitignored and must not be published.
+- A demo 3D head (`backend/api/samples/95_real_person.glb`) and photos rendered from it. Personal sample photos in `public/samples` are gitignored and must not be published.
 - No testimonials, clinic partners, accuracy figures or timing benchmarks exist. Do not invent any.
 
 ## Product Principles

@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from app.config import Settings
-from app.contracts import PipelineError
-from app.glb import nose_editor_metadata, parse_glb, serialize_glb, verify_reconstruction_glb, with_reconstruction_id
+from backend.api.config import Settings
+from backend.api.contracts import PipelineError
+from backend.api.glb import nose_editor_metadata, parse_glb, serialize_glb, verify_reconstruction_glb, with_reconstruction_id
 
 SAMPLE = Settings().sample_glb.read_bytes()
 RID = "d8a80ae1-a19b-4e11-8c3d-c949b58793e8"

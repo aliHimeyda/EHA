@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from ..contracts import PHOTO_SLOTS, LANDMARK_ORDER, CaptureSet, PipelineError, VggtBundle, ViewObservation
+from ..contracts import PHOTO_SLOTS, LANDMARK_NAMES, CaptureSet, PipelineError, VggtBundle, ViewObservation
 from ..errors import SLOT_LABELS
 from ..glb import parse_glb, verify_reconstruction_glb, with_reconstruction_id, nose_editor_metadata
 
@@ -56,8 +56,8 @@ def _placeholder_view(slot, rgb: np.ndarray) -> ViewObservation:
         original_rgb=rgb,
         original_to_model_px=to_model,
         face_mask=np.zeros((h, w), dtype=np.bool_),
-        landmarks_px=np.zeros((len(LANDMARK_ORDER), 2), dtype=np.float32),
-        landmark_valid=np.zeros(len(LANDMARK_ORDER), dtype=np.bool_),
+        landmarks_px=np.zeros((len(LANDMARK_NAMES), 2), dtype=np.float32),
+        landmark_valid=np.zeros(len(LANDMARK_NAMES), dtype=np.bool_),
         camera_k=camera_k,
         world_to_camera=world_to_camera,
         world_points=np.zeros((h, w, 3), dtype=np.float32),

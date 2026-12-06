@@ -5,11 +5,11 @@ from __future__ import annotations
 import re
 import uuid
 
-from app.config import Settings
-from app.contracts import CaptureSet, PipelineError, VggtBundle
-from app.glb import nose_editor_metadata, parse_glb
-from app.pipeline import ReconstructionPipeline
-from app.pipeline.sample import SampleVggtService
+from backend.api.config import Settings
+from backend.api.contracts import CaptureSet, PipelineError, VggtBundle
+from backend.api.glb import nose_editor_metadata, parse_glb
+from backend.api.pipeline import ReconstructionPipeline
+from backend.api.pipeline.sample import SampleVggtService
 
 from .conftest import REQUIRED, image_bytes, make_client, photo_files
 
@@ -85,7 +85,7 @@ def test_empty_file_is_invalid_image(client) -> None:
 
 
 def test_too_large_upload() -> None:
-    with make_client(Settings(sample_delay_seconds=0, max_upload_mb=1)) as client:
+    with make_client(Settings(pipeline="sample", sample_delay_seconds=0, max_upload_mb=1)) as client:
         files = photo_files(*REQUIRED)
         files["front"] = ("front.jpg", b"\xff\xd8\xff" + b"\x00" * (1024 * 1024 + 10), "image/jpeg")
         assert_envelope(client.post("/reconstructions", files=files), 415, "UNSUPPORTED_INPUT", "front")
@@ -123,7 +123,7 @@ class _BytesBuilder:
 
 
 def _client_with(vggt, builder):
-    return make_client(Settings(sample_delay_seconds=0), ReconstructionPipeline(vggt, builder, label="test"))
+    return make_client(Settings(pipeline="sample", sample_delay_seconds=0), ReconstructionPipeline(vggt, builder, label="test"))
 
 
 def test_module_error_is_forwarded_with_status() -> None:

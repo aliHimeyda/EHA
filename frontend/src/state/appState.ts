@@ -1,3 +1,4 @@
+import type { ServerPipeline } from '@/services/api/reconstructionApi';
 import type {
   CompareMode,
   NoseParameters,
@@ -52,6 +53,8 @@ export interface ReconstructionState {
   finishedAt: number | null;
   stages: Record<StageId, StageStatus>;
   error: AppError | null;
+  /** Modeli üreten sunucu hattı; `sample` ise model kişinin fotoğraflarından üretilmemiştir. */
+  pipeline: ServerPipeline | null;
 }
 
 // ---------------------------------------------------------------- Editör ve görünüm
@@ -120,6 +123,7 @@ const initialState: AppState = {
     finishedAt: null,
     stages: initialStages(),
     error: null,
+    pipeline: null,
   },
   editor: initialEditorState(),
   view: { view: 'right_90', zoom: 100 },

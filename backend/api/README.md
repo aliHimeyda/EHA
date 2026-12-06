@@ -1,0 +1,95 @@
+# 3B Burun Simülasyonu · API (FastAPI)
+
+Sahibi: Ali. Sözleşme: `docs_for_agents/3D_Burun_Takim_Entegrasyon_Sozlesmesi_v1.md` §2–§3.
+
+Tarayıcı fotoğrafları `POST /reconstructions` ile gönderir. Sunucu yeni bir `reconstruction_id`
+üretir, dosyaları denetler, `CaptureSet` kurar ve aynı işlem içinde sırayla
+`VggtOmegaService.reconstruct(capture)` (Emirhan, `backend/reconstruction`) →
+`HeadBuilder.build_glb(bundle)` (Hüsna, `backend/head_builder`) çağırır. Yanıt ham GLB'dir;
+frontend onu açar ve burun editörünü (Alperen, `nose-editor`) kurar.
+
+## Çalıştırma (repo kökünden)
+
+```powershell
+# Yalnızca API (örnek model ile uçtan uca akış; GPU ve model dosyası gerekmez)
+python -m venv .venv
+.venv\Scripts\python -m pip install -r backend\requirements-api.txt
+.venv\Scripts\python -m backend.api        # http://127.0.0.1:8000  ·  belgeler: /docs
+
+# Gerçek hat: backend/README.md kurulumu (Python 3.12, CUDA'lı torch, modeller) ve
+.venv\Scripts\python -m pip install -r backend\requirements.txt
+```
+
+Ayarlar `backend/.env` dosyasından okunur (`backend/.env.example`). Frontend geliştirme sunucusu
+`/api` isteklerini bu adrese aktarır (`frontend/vite.config.ts`, `API_PROXY_TARGET`).
+
+Testler: `.venv\Scripts\python -m pytest backend/tests/api` (model gerekmez).
+
+## Üretim hattı (`EHA_PIPELINE`)
+
+| Kip | Ne olur |
+|---|---|
+| `auto` (varsayılan) | Aşağıdaki dosyaların, paketlerin ve GPU'nun hepsi varsa `team`; yoksa eksikleri günlüğe yazar ve `sample` açar |
+| `team` | Gerçek hat. Eksik varsa sunucu açılmaz ve eksikleri listeler |
+| `sample` | Örnek kişinin GLB'si. Fotoğraflar yine açılıp denetlenir |
+| `custom` | `EHA_VGGT_SERVICE`, `EHA_HEAD_BUILDER` fabrikaları (`paket.modul:fabrika`, argümansız) |
+
+Hangi hattın açıldığı `GET /health` yanıtında (`pipeline_kind`, `missing`) ve her başarılı
+yanıtın `X-Pipeline` başlığında bildirilir. Frontend `sample` yanıtında editörde "Örnek model
+gösteriliyor" uyarısı gösterir; böylece örnek yüz kişinin kendi modeli sanılmaz.
+
+Gerçek hattın beklediği dosyalar (repo köküne göre; ortam değişkeniyle değiştirilebilir):
+
+| Dosya | Varsayılan yer | Değişken | Kaynak · lisans |
+|---|---|---|---|
+| VGGT-Ω-1B-512 ağırlığı | `weights/vggt_omega_1b_512.pt` | `VGGT_OMEGA_CHECKPOINT` | facebookresearch/vggt-omega, SHA-256 `6742f744…3f2` (backend/README.md) |
+| VGGT-Ω kaynak kodu | `third_party/vggt-omega` | `EHA_VGGT_SOURCE_DIR` | commit `48b23c8c` |
+| MediaPipe Face Landmarker | `models/face_landmarker.task` | `EHA_FACE_LANDMARKER` | Apache-2.0 (`tools/reconstruction/download_mediapipe_models.py`) |
+| MediaPipe selfie multiclass | `models/selfie_multiclass_256x256.tflite` | `EHA_HEAD_SEGMENTER` | Apache-2.0 (aynı betik) |
+| FLAME 2023 Open | `models/flame/FLAME2023Open/flame2023_Open.pkl` | `EHA_FLAME_MODEL` | flame.is.tue.mpg.de, CC-BY-4.0, SHA-256 `e75a0990…7623` |
+| FLAME–MediaPipe nokta eşlemesi | `models/flame/mediapipe_landmark_embedding/mediapipe_landmark_embedding.npz` | `EHA_FLAME_EMBEDDING` | FLAME sitesi |
+| FLAME UV atlası | `models/flame/flame_uv_atlas.npz` | `EHA_FLAME_UV_ATLAS` | HeadBuilder'ın ürettiği bir GLB'den kayıpsız çıkarılır: `python tools/head_builder/uv_atlas_from_glb.py backend/api/samples/95_real_person.glb models/flame/flame_uv_atlas.npz` |
+
+Bağlantı `pipeline/team.py` dosyasındadır:
+
+- `VggtOmegaService(..., flame_compatible_landmarks=True)`: HeadBuilder FLAME ile eşlenen MediaPipe
+  noktalarını (4, 33, 263, 61, 291, 98, 327) bekler.
+- `base` (alt açı) fotoğrafı HTTP'de kabul edilir ama gerçek hat henüz kullanmadığı için modüle
+  iletilmez (Emirhan'ın servisi sözleşme dışı alanı reddeder).
+- Modüller `backend.contracts.PipelineError` fırlatır; API aynı sınıfı yakalar, kod ve alan
+  (`field`) istemciye aynen gider. HeadBuilder'ın İngilizce iç mesajları günlüğe yazılır, kullanıcıya
+  Türkçe açıklama gösterilir.
+- İki modül sunucu açılışında bir kez kurulur; GPU tek olduğundan aynı anda tek üretim çalışır.
+
+## Uç noktalar
+
+| Yöntem ve yol | Yanıt |
+|---|---|
+| `POST /reconstructions` | `200 model/gltf-binary`. `X-Reconstruction-Id` GLB içindeki `nose_editor.reconstruction_id` ile aynı; `X-Pipeline`: `team`, `sample` ya da `custom`. Hatalarda `ApiErrorEnvelope` |
+| `GET /health` | `{"status":"ok","pipeline":"…","pipeline_kind":"team","missing":[], …}` |
+
+Form alanları: `front`, `right_45`, `left_45` zorunlu; `right_90`, `left_90` ve `base` (alt açı, çene altından; sözleşme v1'e ek) isteğe bağlı; `video`
+yalnızca `EHA_ENABLE_VIDEO=true` iken. Fotoğraf biçimi dosya içeriğinden anlaşılır (JPEG/PNG).
+
+| HTTP | `code` | Nerede saptanır |
+|---:|---|---|
+| 422 | `MISSING_INPUT` | `capture.py` (eksik zorunlu alan) |
+| 422 | `INVALID_IMAGE` | `capture.py` (boş dosya), VGGT servisi (açılamayan görüntü) |
+| 415 | `UNSUPPORTED_INPUT` | `capture.py` (JPEG/PNG değil, çok büyük, video kapalı) |
+| 422 | `FACE_NOT_FOUND`, `WRONG_VIEW`, `IMAGE_BLURRED`, `INSUFFICIENT_GEOMETRY` | Emirhan / Hüsna (`PipelineError`) |
+| 503 | `GPU_UNAVAILABLE` | Modüller ya da yakalanan CUDA bellek hatası |
+| 500 | `BUILD_FAILED` | Beklenmeyen hata ya da sözleşmeye uymayan GLB (`glb.py`) |
+
+## Klasörler
+
+- `contracts.py`: ortak tipler `backend/contracts.py`'den gelir; burada yalnızca HTTP ekleri (`base`, `video` alanları)
+- `capture.py`: HTTP girdi denetimi → `CaptureSet`
+- `pipeline/__init__.py`: hat seçimi ve GPU kilidi · `pipeline/team.py`: gerçek hat · `pipeline/sample.py`: örnek hat
+- `glb.py`: GLB okuma/yazma ve yanıt öncesi §4 denetimi
+- `errors.py`: hata sözlüğü → HTTP durumu ve JSON zarfı
+- `samples/95_real_person.glb`: örnek kişinin dokulu GLB'si
+
+## Veri
+
+Yüklenen fotoğraflar ve üretilen modeller kalıcı olarak saklanmaz. Büyük yüklemeleri FastAPI istek
+süresince geçici dosyada tutar; istek bitince silinir.

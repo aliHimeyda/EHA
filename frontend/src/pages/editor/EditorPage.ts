@@ -182,6 +182,7 @@ export class EditorPage extends Component {
           ),
           changeBadge,
         ),
+        this.sampleModelNotice(),
         this.placeholderNotice(),
         this.knownLimitHint(),
         h(
@@ -253,6 +254,7 @@ export class EditorPage extends Component {
           h('div', { class: 'relative flex-1 min-h-[200px] my-2' }, h('div', { class: 'absolute inset-0' }, this.child(new ViewportHost({ mode: 'edited', highlightChanges: true })).element)),
           this.child(new ViewSelector({ variant: 'strip' })).element,
         ),
+        this.sampleModelNotice(true),
         this.placeholderNotice(true),
         this.knownLimitHint(true),
         this.child(new MobileToolPanel({ actions })).element,
@@ -278,6 +280,25 @@ export class EditorPage extends Component {
     );
     this.own(appStore.select((s) => isNearKnownLimit(s.editor.parameters), (near) => (hint.style.display = near ? '' : 'none')));
     return hint;
+  }
+
+  /**
+   * Sunucuda gerçek üretim hattı (VGGT-Ω + FLAME) kurulu değilse API örnek kişinin modelini döndürür.
+   * Kullanıcı bunu kendi yüzü sanmasın diye açıkça söylenir.
+   */
+  private sampleModelNotice(mobile = false): HTMLElement | null {
+    if (appStore.get().reconstruction.pipeline !== 'sample') return null;
+    return h(
+      'p',
+      {
+        role: 'note',
+        class: mobile
+          ? 'mx-3 mb-2 px-3 py-2.5 rounded-md bg-stage-raised border border-stage-line text-stage-muted font-body text-body-sm flex items-start gap-2'
+          : 'mx-4 mt-4 px-3 py-2.5 rounded-md bg-light-error-container border border-light-error/20 text-light-on-error-container font-body text-body-sm flex items-start gap-2',
+      },
+      icon('science', `text-title-md shrink-0 ${mobile ? 'text-stage-accent' : 'text-light-error'}`),
+      'Örnek model gösteriliyor: sunucuda gerçek üretim hattı kurulu değil, bu yüz fotoğraflarınızdan üretilmedi.',
+    );
   }
 
   /** Geliştirmede rig dosyası yoksa açıkça söylenir. */

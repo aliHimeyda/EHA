@@ -1,4 +1,4 @@
-"""FastAPI uygulaması. Çalıştırma: ``python -m app`` ya da ``uvicorn app.main:app``."""
+"""FastAPI uygulaması. Repo kökünden: ``python -m backend.api`` ya da ``uvicorn backend.api.main:app``."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def create_app(settings: Settings | None = None, pipeline: ReconstructionPipelin
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
         # Farklı origin'den çağrılırsa tarayıcı kimlik başlığını okuyabilsin (§2).
-        expose_headers=["X-Reconstruction-Id"],
+        expose_headers=["X-Reconstruction-Id", "X-Pipeline"],
     )
     install_error_handlers(app)
     app.include_router(reconstructions.router)

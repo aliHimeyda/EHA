@@ -8,6 +8,8 @@ Sözleşme v1 (`docs_for_agents/3D_Burun_Takim_Entegrasyon_Sozlesmesi_v1.md`):
 | Yol | İçerik |
 |---|---|
 | `backend/contracts.py` | Sözleşmedeki ortak Python tipleri (`CaptureSet`, `ViewObservation`, `VggtBundle`, `PipelineError`) |
+| `backend/api/` | FastAPI sunucusu (Ali): `POST /reconstructions` → `VggtOmegaService` → `HeadBuilder` → GLB. Ayrıntı: `backend/api/README.md` |
+| `backend/head_builder/` | FLAME kafa uydurma, doku ve GLB (Hüsna) |
 | `backend/reconstruction/` | Servis: görüntü doğrulama, yüz analizi, kırpma, VGGT-Ω, hizalama, füzyon |
 | `backend/tests/` | Birim testleri + GPU duman testi |
 | `tools/reconstruction/` | Model indirme, 360° görüntüleyici, tutarlılık deneyi, bundle dökümü |
@@ -34,6 +36,20 @@ Sözleşme v1 (`docs_for_agents/3D_Burun_Takim_Entegrasyon_Sozlesmesi_v1.md`):
    ```
 
 `weights/`, `models/`, `third_party/`, `out/`, `samples/` git'e girmez (kök `.gitignore`).
+
+## Uçtan uca (frontend → API → VGGT-Ω → FLAME → GLB)
+
+Kurulumdaki adımlara ek olarak FLAME dosyaları `models/flame/` altına konur (liste:
+`backend/api/README.md`, "Gerçek hattın beklediği dosyalar"). Sonra repo kökünden:
+
+```powershell
+uv pip install --python .venv -r backend/requirements.txt
+.venv\Scripts\python.exe -m backend.api           # http://127.0.0.1:8000 · GET /health → pipeline_kind
+cd frontend; npm run dev                           # http://localhost:5173
+```
+
+`EHA_PIPELINE=auto` (varsayılan) eksik dosya varsa sunucuyu örnek modelle açar ve eksikleri
+günlüğe yazar; `EHA_PIPELINE=team` eksik varsa sunucuyu açmaz.
 
 ## Çalıştırma
 

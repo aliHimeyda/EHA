@@ -10,8 +10,16 @@ export interface ReconstructionRequestOptions {
   onUploadProgress?: (fraction: number) => void;
 }
 
-/** API yanıtı: ham GLB baytları ve `X-Reconstruction-Id` başlığındaki kimlik. */
-export type ReconstructionResponse = ReconstructionResult;
+/**
+ * Sunucunun kullandığı üretim hattı (`X-Pipeline` başlığı). `sample`: gerçek hat kurulu değil,
+ * yanıt örnek kişinin modelidir; arayüz bunu açıkça söyler.
+ */
+export type ServerPipeline = 'team' | 'sample' | 'custom';
+
+/** API yanıtı: ham GLB baytları, `X-Reconstruction-Id` başlığındaki kimlik ve üretim hattı. */
+export type ReconstructionResponse = ReconstructionResult & { pipeline: ServerPipeline | null };
+
+const PIPELINES = new Set<ServerPipeline>(['team', 'sample', 'custom']);
 
 /** Form alanlarının sabit sırası (sözleşme §2). */
 const FORM_ORDER: readonly (keyof CaptureFiles)[] = ['front', 'right_45', 'left_45', 'right_90', 'left_90', 'base', 'video'];
@@ -77,7 +85,8 @@ export function requestReconstructionWithProgress(
           }));
           return;
         }
-        resolve({ reconstructionId, originalGlb: body });
+        const pipeline = xhr.getResponseHeader('X-Pipeline')?.trim().toLowerCase() as ServerPipeline | undefined;
+        resolve({ reconstructionId, originalGlb: body, pipeline: pipeline && PIPELINES.has(pipeline) ? pipeline : null });
         return;
       }
       reject(parseErrorResponse(xhr.status, body));

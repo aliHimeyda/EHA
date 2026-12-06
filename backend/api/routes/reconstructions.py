@@ -76,6 +76,7 @@ async def create_reconstruction(
         media_type="model/gltf-binary",
         headers={
             "X-Reconstruction-Id": reconstruction_id,
+            "X-Pipeline": pipeline.kind,
             "Cache-Control": "no-store",
             "Server-Timing": f"vggt;dur={timings.vggt_s * 1000:.0f}, head;dur={timings.head_s * 1000:.0f}",
         },

@@ -28,15 +28,18 @@ bu yüzden CORS gerekmez.
 
 ## API
 
-Model her zaman `../api` klasöründeki FastAPI sunucusundan gelir (`POST /reconstructions`).
-Önce API'yi, sonra bu sunucuyu başlatın:
+Model her zaman `../backend/api` içindeki FastAPI sunucusundan gelir (`POST /reconstructions`).
+Önce API'yi (repo kökünden), sonra bu sunucuyu başlatın:
 
 ```powershell
-cd ..\api; .venv\Scripts\python -m app     # http://127.0.0.1:8000
-cd ..\frontend; npm run dev                 # /api istekleri API'ye aktarılır
+cd ..; .venv\Scripts\python -m backend.api   # http://127.0.0.1:8000
+cd frontend; npm run dev                      # /api istekleri API'ye aktarılır
 ```
 
-API kapalıysa "Sunucuya ulaşılamadı" hatası gösterilir. Kurulum için `api/README.md`.
+API kapalıysa "Sunucuya ulaşılamadı" hatası gösterilir. Kurulum için `backend/api/README.md`.
+
+Sunucuda gerçek üretim hattı (VGGT-Ω + FLAME) kurulu değilse API örnek kişinin modelini döndürür
+(`X-Pipeline: sample`); editör bunu "Örnek model gösteriliyor" uyarısıyla açıkça belirtir.
 
 Windows Git Bash'te `/` ile başlayan değerleri komut satırında verirken yol dönüşümünü kapatın
 (`MSYS_NO_PATHCONV=1`). Değerleri `.env` dosyasına yazmak bu sorunu yaşatmaz.
@@ -111,7 +114,7 @@ Yüz hâlâ izleniyorsa ölçülen 60° de kabul edilir. Yüz kenara kayarak kay
 ~41°'de doyuma ulaşır; eşik bu yüzden 28° ile başlar.
 
 **API sözleşmesi:** `base` (alt açı) isteğe bağlı yeni bir form alanıdır; `contracts.ts` ve
-`api/app/contracts.py` buna göre genişletildi (geriye uyumlu: alan yoksa istek eskisi gibi).
+`backend/api/contracts.py` buna göre genişletildi (geriye uyumlu: alan yoksa istek eskisi gibi).
 Takım sözleşme belgesi henüz güncellenmedi; ekip onayı bekliyor.
 
 **Yüz takibi:** MediaPipe Face Landmarker, tarayıcıda VIDEO kipinde çalışır; baş açısı yüz dönüşüm
