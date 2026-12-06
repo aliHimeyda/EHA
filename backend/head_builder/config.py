@@ -33,6 +33,9 @@ class HeadBuilderConfig:
 
     scale_source: str = "template_estimate"
 
+    # Opt-in: V12 bilateral profile correction, with frozen-camera checks.
+    v12_nose_enabled: bool = False
+
     expected_model_sha256: str = (
         "e75a0990728ba038c7da2a420ae4396f7"
         "ddd7781366c13026066c5b24f127623"

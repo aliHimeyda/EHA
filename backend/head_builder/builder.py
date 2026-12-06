@@ -28,12 +28,17 @@ class HeadBuilder:
 
     def __init__(
         self,
-        config: HeadBuilderConfig
+        config: HeadBuilderConfig,
+        *,
+        segment_categories=None,
     ):
 
         start = time.perf_counter()
 
         self.config = config
+        self.segment_categories = segment_categories
+        if config.v12_nose_enabled and segment_categories is None:
+            raise ValueError("V12 nose refinement requires a category segmenter")
 
         self.model = FlameModel(config)
 
@@ -238,6 +243,22 @@ class HeadBuilder:
                 time.perf_counter() - t
             )
 
+            v12_report = {"enabled": False, "applied": False}
+            if self.config.v12_nose_enabled:
+                stage = "v12_nose_refinement"
+                t = time.perf_counter()
+                from .v12_integration import refine_flame_nose
+                vertices, v12_report = refine_flame_nose(
+                    self.model, fit, vertices, self.segment_categories, source_bundle=bundle
+                )
+                timings[stage] = time.perf_counter() - t
+
+            from .v12_integration import landmark_metrics
+            final_geometry_metrics = landmark_metrics(self.model, fit, vertices)
+            final_quality = self.quality.inspect(self.model.template, vertices, local=False)
+            if not final_quality["passed"]:
+                raise PipelineError("INSUFFICIENT_GEOMETRY", "Final geometry failed quality checks", None)
+
             stage = "texture_baking"
             t = time.perf_counter()
 
@@ -306,6 +327,10 @@ class HeadBuilder:
 
                 "nose_refinement":
                     refinement.report,
+
+                "v12_nose_refinement": v12_report,
+
+                "final_geometry_metrics": final_geometry_metrics,
 
                 "local_quality":
                     safe.report,
