@@ -28,6 +28,7 @@ async def main():
     p.add_argument('--live-inference', action='store_true')
     p.add_argument('--skip-base',action='store_true')
     p.add_argument('--surface-cache',type=Path)
+    p.add_argument('--repair-skin-gaps',action='store_true')
     p.add_argument('--photos', type=Path, required=True)
     p.add_argument('--output', type=Path, required=True)
     args = p.parse_args(); args.output.mkdir(parents=True, exist_ok=False)
@@ -50,12 +51,18 @@ async def main():
                 per_view={v.slot:{} for v in raw.views})
             return replace(raw, reconstruction_id=capture.reconstruction_id)
         service._service.reconstruct = reuse
+        def reuse_extended(capture, extra):
+            if not any(v.slot == 'below' for v in raw.views):
+                raise ValueError('This five-view cache has no inferred underside. Use --live-inference for a base photograph.')
+            return reuse(replace(capture, photos={**capture.photos, **extra}))
+        service._service.reconstruct_extended = reuse_extended
     original = service.reconstruct
     if args.surface_cache:
         from types import SimpleNamespace
         import backend.reconstruction.v20 as surface_module
         saved = np.load(args.surface_cache/'surface_world.npz')
         stats = json.loads((args.surface_cache/'surface_report.json').read_text(encoding='utf-8'))
+        if args.repair_skin_gaps:stats['repair_skin_gaps'] = True
         surface_module.build_v20_surface = lambda *a,**k:SimpleNamespace(mesh_vertices=saved['vertices'],
             mesh_faces=saved['faces'],mesh_colors=saved['colors'],stats=stats)
     def record(capture):

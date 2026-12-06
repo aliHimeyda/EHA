@@ -68,8 +68,16 @@ def test_api_v20_passes_base_to_shared_surface_builder(monkeypatch):
         def reconstruct(self, capture):
             assert 'base' not in capture.photos
             return raw
+        def reconstruct_extended(self, capture, extra):
+            assert extra == {'below': capture_with_base.photos['base']}
+            seen['extended'] = True
+            return VggtBundle('id', (*raw.views, SimpleNamespace(slot='below', original_rgb=image)))
         def _adapt_flame_landmarks(self, bundle, prepared, diagnostics):return bundle
     service = TeamVggtService(Service(), surface_version='v20')
-    result = service.reconstruct(CaptureSet('id', {'front':MediaFile(b'x','image/png'),'base':MediaFile(b'y','image/png')}))
+    capture_with_base = CaptureSet('id', {'front':MediaFile(b'x','image/png'),'base':MediaFile(b'y','image/png')})
+    result = service.reconstruct(capture_with_base)
     assert seen['base'] is image
+    assert seen['extended']
+    assert [v.slot for v in result.views] == ['front', 'below']
+    assert [v.slot for v in result.flame_bundle.views] == ['front']
     assert isinstance(result, module.V20Bundle)

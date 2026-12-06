@@ -81,7 +81,7 @@ def missing_requirements(settings: Settings, *, check_gpu: bool = True) -> list[
 
 
 class TeamVggtService:
-    """API VGGT + V20 adaptörü; base fotoğrafı burun altı işlemine ayrılır."""
+    """V20 uses the underside in joint depth inference and keeps FLAME's five-view contract."""
 
     def __init__(self, service: Any, *, surface_version: str = 'legacy', proxy_builder=None) -> None:
         self._service = service
@@ -95,19 +95,24 @@ class TeamVggtService:
             from backend.reconstruction.v20 import V20Bundle, build_v20_surface
             from backend.reconstruction.image_io import decode_photo
             from backend.reconstruction.face_analysis import profile_from_segmentation
-            raw = self._service.reconstruct(replace(capture, photos=photos))
+            core_capture = replace(capture, photos=photos)
+            raw = (self._service.reconstruct_extended(core_capture, {'below': capture.photos['base']})
+                   if 'base' in capture.photos else self._service.reconstruct(core_capture))
+            # The dense observed surface can include the underside. Only the
+            # canonical editing proxy uses the original five-slot contract.
+            proxy_input = replace(raw, views=tuple(v for v in raw.views if v.slot in PIPELINE_PHOTO_SLOTS))
             masks = {}
             def segment(rgb):
                 key = id(rgb)
                 if key not in masks:masks[key] = self._service._segmenter.segment_categories(rgb)
                 return masks[key]
             prepared = []
-            for view in raw.views:
+            for view in proxy_input.views:
                 face = self._service._faces.analyze(view.original_rgb)
                 if face is None:face = profile_from_segmentation(view.original_rgb, segment(view.original_rgb))
                 if face is None:raise PipelineError('FACE_NOT_FOUND', 'Yüz noktaları bulunamadı.', view.slot)
                 prepared.append(SimpleNamespace(slot=view.slot, face=face))
-            adapted = self._service._adapt_flame_landmarks(raw, prepared, self._service.last_diagnostics)
+            adapted = self._service._adapt_flame_landmarks(proxy_input, prepared, self._service.last_diagnostics)
             proxy_result = self.proxy_builder(adapted) if self.proxy_builder is not None else None
             base = decode_photo(capture.photos['base'], 'base') if 'base' in capture.photos else None
             surface = build_v20_surface(raw, self._service.last_model_images, segment,

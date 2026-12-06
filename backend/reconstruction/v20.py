@@ -8,7 +8,7 @@ from backend.contracts import VggtBundle
 from .fusion import FusedHead, FusionConfig, fuse_head
 
 SURFACE_VERSION = 'v20'
-SURFACE_REVISION = 'v20-photo-guarded-5'
+SURFACE_REVISION = 'v20-underside-observed-7'
 logger = logging.getLogger(__name__)
 
 
@@ -52,7 +52,7 @@ def _build_v20_surface(bundle, images, segment_categories, analyze_face, *, base
     stage_seconds['completion'] = time.perf_counter()-started
     started = time.perf_counter()
     _, vertices, relief = refine_nose(fused, bundle, segment_categories,
-        profile_fit=True, flatten=False, tip_round=True)
+        profile_fit=True, flatten=False, tip_round=False, preserve_observed=True)
     stage_seconds['nose_profiles'] = time.perf_counter()-started
     started = time.perf_counter()
     faces, colors = fused.mesh_faces, fused.mesh_colors
@@ -60,6 +60,7 @@ def _build_v20_surface(bundle, images, segment_categories, analyze_face, *, base
         from backend.contracts import PipelineError
         raise PipelineError('INSUFFICIENT_GEOMETRY', 'V20 yüzeyi oluşturulamadı.')
     stats = {**fused.stats, 'surface_version': SURFACE_VERSION, 'surface_revision': SURFACE_REVISION,
+             'underside_in_joint_inference': any(v.slot == 'below' for v in bundle.views),
              'nose_relief': relief, 'nostrils': {'applied': False, 'reason': 'no underside photograph'}}
     front = next(v for v in bundle.views if v.slot == 'front')
     frame = face_frame(front)

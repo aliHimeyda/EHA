@@ -517,9 +517,35 @@ def _measure(profiles: dict, mesh: np.ndarray) -> dict:
     return measurements
 
 
+def _profile_acceptance(profiles, before, after):
+    """Compare identical rows in fixed cameras; a missing contour is a failure."""
+    measurements = {}
+    accepted = bool(profiles) and np.isfinite(after).all()
+    for slot, (projection, _) in (profiles or {}).items():
+        cam, side, row0, row1, io_px, target, _, valid, nose_rows = projection
+        original = SF._model_extreme(cam.project(before)[0], side, row0, row1)
+        candidate = SF._model_extreme(cam.project(after)[0], side, row0, row1)
+        rows = np.unique(nose_rows)
+        rows = rows[valid[rows] & np.isfinite(target[rows]) & np.isfinite(original[rows])]
+        usable = len(rows) >= 12 and np.isfinite(candidate[rows]).all() and io_px > 0
+        entry = {'rows': int(len(rows)), 'accepted': False}
+        if usable:
+            baseline = np.abs(target[rows] - original[rows]) / io_px
+            trial = np.abs(target[rows] - candidate[rows]) / io_px
+            entry.update(before_mean_io=float(baseline.mean()), after_mean_io=float(trial.mean()),
+                         before_p95_io=float(np.percentile(baseline, 95)),
+                         after_p95_io=float(np.percentile(trial, 95)))
+            entry['accepted'] = bool(entry['after_mean_io'] <= entry['before_mean_io'] + 1e-8
+                                     and entry['after_p95_io'] <= entry['before_p95_io'] + 1e-8)
+        accepted = accepted and entry['accepted']
+        measurements[slot] = entry
+    return bool(accepted and len(measurements) == 2), measurements
+
+
 def _refine_profile_fit(
     fused: FusedHead, bundle: VggtBundle, segment_categories: Callable[[np.ndarray], np.ndarray], passes: int = 3,
     base_shaped: bool = False, flatten: bool = True, tip_round: bool = False,
+    preserve_observed: bool = False,
 ) -> tuple[np.ndarray, np.ndarray | None, dict]:
     """v16: burun kökünden burun altına kadar iki profil hattına oturt (geri ve ileri). Yalnız orta hat çevresi oynar."""
     frame = NS.face_frame(bundle.views[0])
@@ -536,7 +562,7 @@ def _refine_profile_fit(
     cats = {view.slot: segment_categories(view.original_rgb) for view in bundle.views if view.slot in SF.PROFILE_SLOTS}
     points = fused.points
     # Taban alttan derinlikle kurulduysa (nose_base) olduğu gibi kullan; yoksa katlanmış burun altını düzleştir.
-    if base_shaped:
+    if base_shaped or preserve_observed:
         mesh = vertices
     else:
         # v17.3: flatten=False; burun altı sonra ayrı ve yumuşak sınırla düzlenir (dudakta basamak bırakmasın).
@@ -605,22 +631,27 @@ def _refine_profile_fit(
     heads = {view.slot: SF._photo(view, cats[view.slot], SF._work_scale(view, PROFILE_CONFIG)).head
              for view in bundle.views if view.slot in first_profiles}
     base_report = None
-    if not flatten and not base_shaped:
-        # v17.3: burun altını önce katlanmasız zar olarak ger, sonra alt kenarı profillere oturt.
-        from backend.reconstruction.nose_underside import flatten_nose_base
-
-        mesh, base_report = flatten_nose_base(mesh, fused.mesh_faces, frame)
-    mesh, underside = _fit_underside(mesh, fused.mesh_faces, frame, first_profiles, heads, down_all=not flatten,
-                                     down_front=0.22 if tip_round else None)
+    # flatten=False must not secretly flatten the base through a second helper.
+    underside = {'applied': False, 'reason': 'observed anatomy preserved'}
+    if not preserve_observed:
+        mesh, underside = _fit_underside(mesh, fused.mesh_faces, frame, first_profiles, heads, down_all=not flatten,
+                                         down_front=0.22 if tip_round else None)
     tip_report = None
-    if tip_round:
+    if tip_round and not preserve_observed:
         mesh, tip_report = _fit_tip_round(mesh, fused.mesh_faces, frame, first_profiles, heads)
-    mesh = smooth_nose(mesh, fused.mesh_faces, frame, iterations=2)
+    if not preserve_observed:
+        mesh = smooth_nose(mesh, fused.mesh_faces, frame, iterations=2)
+    accepted, acceptance = _profile_acceptance(first_profiles, vertices, mesh)
+    if preserve_observed and not accepted:
+        return fused.points, vertices, {'applied': False, 'mode': 'profile_fit',
+            'reason': 'fixed-camera profile regression or insufficient evidence',
+            'acceptance': acceptance, 'source_nose_preserved': True}
     moved = int(np.count_nonzero(np.any(mesh != vertices, axis=1)))
     return points, mesh, {"applied": moved > 0, "mode": "profile_fit", "moved_vertices": moved, **carve,
                           "underside": underside, "nose_base": base_report, "tip_round": tip_report,
                           "min_shift_io": round(float(total.min()), 4), "max_shift_io": round(float(total.max()), 4),
-                          "profiles": _measure(first_profiles, mesh),
+                          "profiles": _measure(first_profiles, mesh), 'acceptance': acceptance,
+                          'observed_anatomy_policy': preserve_observed,
                           "texture_cameras": {slot: value[0][0].w2c[:3].tolist() for slot,value in first_profiles.items()}}
 
 
@@ -628,10 +659,11 @@ def refine_nose(
     fused: FusedHead, bundle: VggtBundle, segment_categories: Callable[[np.ndarray], np.ndarray],
     *, detail: bool = False, bridge_only: bool = False, dorsal_shape: bool = False, profile_fit: bool = False,
     base_shaped: bool = False, flatten: bool = True, tip_round: bool = False,
+    preserve_observed: bool = False,
 ) -> tuple[np.ndarray, np.ndarray | None, dict]:
     if profile_fit:
         return _refine_profile_fit(fused, bundle, segment_categories, base_shaped=base_shaped, flatten=flatten,
-                                   tip_round=tip_round)
+                                   tip_round=tip_round, preserve_observed=preserve_observed)
     frame = NS.face_frame(bundle.views[0])
     vertices = fused.mesh_vertices
     if (frame is None or vertices is None or not len(vertices) or not np.isfinite(frame.rot).all()

@@ -1,4 +1,10 @@
-# Emirhan modülü · görüntü hazırlığı + VGGT-Ω servisi (v3)
+# VGGT-Ω görüntü hazırlığı ve V20 / FLAME API
+
+Güncel API `v20-underside-observed-7` yüzey hattını kullanır. `base` fotoğrafı
+aynı VGGT çıkarımına `below` olarak katılır. Görünen yoğun yüzey kişiye aittir;
+kanonik FLAME düzenleme vekili görünmezdir. Aşağıdaki eski sürüm/CLI açıklamaları
+API'nin v3 çalıştığı anlamına gelmez. Kalite sınırları ve eğitim durumu:
+[V20 gözlenen anatomi raporu](../docs/reconstruction/v20_observed_anatomy.md).
 
 Sözleşme v1 (`docs_for_agents/3D_Burun_Takim_Entegrasyon_Sozlesmesi_v1.md`):
 `VggtOmegaService.reconstruct(capture: CaptureSet) -> VggtBundle`.

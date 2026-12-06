@@ -116,8 +116,12 @@ def export_v20_detail(bundle, result, builder):
     colors = np.concatenate([surface.mesh_colors[:,:3], np.tile(skin,(len(support),1))])
     scene, report = photo_scene(bundle, world, all_faces, colors, transform.inverse,
         bundle.segment_categories, observed_faces=len(surface.mesh_faces),
-        camera_overrides=surface.stats.get('nose_relief',{}).get('texture_cameras',{}))
+        camera_overrides=surface.stats.get('nose_relief',{}).get('texture_cameras',{}),
+        repair_skin_gaps=surface.stats.get('repair_skin_gaps',False))
+    report['appearance_repair_candidate'] = surface.stats.get('repair_skin_gaps',False)
     report['nostrils'] = surface.stats.get('nostrils')
+    report['underside_in_joint_inference'] = surface.stats.get('underside_in_joint_inference', False)
+    report['nasal_profile_acceptance'] = surface.stats.get('nose_relief', {}).get('acceptance', {})
     report['estimated_patches_are_not_measured_anatomy'] = True
     report['backing'] = backing_report
     report['surface_stage_seconds'] = surface.stats.get('stage_seconds',{})

@@ -10,6 +10,12 @@ from trimesh.viewer.windowed import SceneViewer
 
 def render(path, angles, *, size=900):
     scene = trimesh.load(path, force="scene", process=False)
+    # The pyglet viewer does not consistently honour zero-alpha glTF proxy
+    # materials. Exclude the invisible editor proxy from inspection renders.
+    hidden = [name for name, mesh in scene.geometry.items()
+              if getattr(getattr(mesh.visual, 'material', None), 'name', '') == 'FLAME_EditProxy']
+    for name in hidden:
+        scene.delete_geometry(name)
     scene.set_camera(angles=angles, distance=.48, center=[0,-.012,-.035],
                       resolution=[size,size], fov=[45,45])
     window = SceneViewer(scene, start_loop=False, visible=False, resolution=[size,size])
